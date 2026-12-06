@@ -62,8 +62,12 @@ export default function Dashboard() {
       <Header title="Dashboard" subtitle="Agency lead overview" />
       <section className="page">
         {error ? <p className="alert alert--error">{error}</p> : null}
-        {loading || !stats ? (
+        {loading ? (
           <p className="muted">Loading dashboard…</p>
+        ) : !stats ? (
+          <p className="muted">
+            Dashboard data is unavailable. Please refresh and try again.
+          </p>
         ) : (
           <>
             <div className="stat-grid">

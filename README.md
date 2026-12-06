@@ -4,7 +4,7 @@
 
 FastFlex LeadFlow is a portfolio project exploring how small marketing and digital agencies can centralize incoming enquiries and manage their lead follow-up process.
 
-> **Development status:** Planning / pre-MVP. Features described below are planned and are not yet implemented.
+> **Development status:** MVP in progress. Backend foundation, public capture, and authentication (M1–M3) are complete; the React dashboard (M4) is in review.
 
 ## The Problem
 
@@ -68,10 +68,10 @@ FastAPI will remain the source of truth for lead records. Automation workflows w
 
 | Milestone | Scope | Status |
 |---|---|---|
-| M1 | Backend foundation and configuration | Planned |
-| M2 | Public lead capture and validation | Planned |
-| M3 | Authentication and lead management | Planned |
-| M4 | Agency dashboard | Planned |
+| M1 | Backend foundation and configuration | Complete |
+| M2 | Public lead capture and validation | Complete |
+| M3 | Authentication and lead management | Complete |
+| M4 | Agency dashboard | In review |
 | M5 | Notifications and follow-up automation | Planned |
 | M6 | AI-assisted lead features | Planned |
 | M7 | Deployment, testing and documentation | Planned |
@@ -80,7 +80,36 @@ See the repository's GitHub Milestones and Issues for implementation tasks.
 
 ## Running Locally
 
-Local setup instructions will be added as the backend and frontend are implemented.
+### Backend
+
+```powershell
+cd backend
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env
+alembic upgrade head
+python create_admin.py --email admin@example.com --password "ChangeMe123!" --name "Admin" --role Admin
+uvicorn app.main:app --reload
+```
+
+API docs are served at http://127.0.0.1:8000/docs.
+
+### Frontend
+
+```powershell
+cd frontend
+npm install
+copy .env.example .env
+npm run dev
+```
+
+The dashboard runs at http://localhost:5173. The backend allows this origin via `CORS_ORIGINS`.
+
+## Frontend Decisions
+
+- **Token storage:** the JWT is stored in `localStorage` so staff stay signed in across browser restarts. This is a deliberate MVP trade-off; a hardening pass (M7) can move to httpOnly cookies.
+- **Language:** the frontend uses JavaScript (JSX) rather than TypeScript to keep M4 focused. A TypeScript migration can be evaluated during M7.
 
 ## Project Principles
 
