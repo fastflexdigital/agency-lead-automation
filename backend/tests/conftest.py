@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import app.models  # noqa: F401  (register models on Base.metadata)
+from app.config import settings
 from app.database import Base, get_db
 from app.main import app
 
@@ -21,6 +22,11 @@ TestingSessionLocal = sessionmaker(
     autoflush=False,
     autocommit=False,
 )
+
+
+@pytest.fixture(autouse=True)
+def _disable_n8n_webhook(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "n8n_webhook_url", None)
 
 
 @pytest.fixture()

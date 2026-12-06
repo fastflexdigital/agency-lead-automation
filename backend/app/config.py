@@ -23,6 +23,9 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
+    n8n_webhook_url: Optional[str] = None
+    n8n_webhook_timeout_seconds: float = 10.0
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [
