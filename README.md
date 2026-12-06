@@ -111,6 +111,49 @@ The dashboard runs at http://localhost:5173. The backend allows this origin via 
 - **Token storage:** the JWT is stored in `localStorage` so staff stay signed in across browser restarts. This is a deliberate MVP trade-off; a hardening pass (M7) can move to httpOnly cookies.
 - **Language:** the frontend uses JavaScript (JSX) rather than TypeScript to keep M4 focused. A TypeScript migration can be evaluated during M7.
 
+## n8n Lead Notifications (M5)
+
+FastAPI emits a one-way `lead.created` event to an n8n webhook after a public lead is saved. n8n never writes back to the lead; FastAPI and PostgreSQL remain the source of truth.
+
+### Setup
+
+1. In n8n, create a workflow that starts with a **Webhook** node (HTTP POST).
+2. Copy the webhook URL.
+3. Set it in `backend/.env`:
+
+   ```text
+   N8N_WEBHOOK_URL=https://your-n8n-instance/webhook/lead-created
+   N8N_WEBHOOK_TIMEOUT_SECONDS=10
+   ```
+
+4. Restart the backend.
+
+If `N8N_WEBHOOK_URL` is empty, the integration is disabled and no requests are made.
+
+### Payload
+
+```json
+{
+  "event": "lead.created",
+  "lead_id": 42,
+  "name": "Jane Doe",
+  "email": "jane@example.com",
+  "phone": "+12025550123",
+  "company": "Acme Agency",
+  "source": "website",
+  "created_at": "2026-12-06T12:30:00+00:00"
+}
+```
+
+### Behavior
+
+- The event is sent in a background task after the lead is committed, so the API returns `201` without waiting.
+- Non-2xx responses, timeouts, and connection errors are logged and ignored; the lead remains saved.
+- Duplicate (`409`) and validation (`422`) failures never emit an event.
+- Delivery logging, retries, and idempotency are planned for Issue #10.
+
+> The webhook URL is a secret. Keep it in `.env`, never in source control.
+
 ## Project Principles
 
 - Use synthetic demonstration data.

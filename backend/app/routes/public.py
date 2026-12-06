@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -9,6 +9,7 @@ from app.config import settings
 from app.database import get_db
 from app.models.lead import OPEN_LEAD_STATUSES, Lead, LeadStatus
 from app.schemas.lead import LeadCreate, LeadDuplicate, LeadRead
+from app.services.n8n import build_lead_created_event, send_lead_created_event
 
 router = APIRouter(prefix="/api/public", tags=["Public"])
 
@@ -26,6 +27,7 @@ router = APIRouter(prefix="/api/public", tags=["Public"])
 )
 def create_public_lead(
     payload: LeadCreate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ) -> Lead | JSONResponse:
     cutoff = datetime.now(timezone.utc) - timedelta(
@@ -55,4 +57,8 @@ def create_public_lead(
     db.add(lead)
     db.commit()
     db.refresh(lead)
+
+    background_tasks.add_task(
+        send_lead_created_event, build_lead_created_event(lead)
+    )
     return lead
