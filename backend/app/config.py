@@ -17,5 +17,9 @@ class Settings(BaseSettings):
     default_phone_region: str = "US"
     duplicate_window_days: int = 14
 
+    jwt_secret_key: str = "dev-only-change-me-please-use-a-real-secret"
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 30
+
 
 settings = Settings()

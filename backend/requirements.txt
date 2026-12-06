@@ -4,8 +4,11 @@ sqlalchemy
 alembic
 pydantic-settings
 python-dotenv
+python-multipart
 email-validator
 phonenumbers
+pwdlib[argon2]
+PyJWT
 psycopg[binary]
 pytest
 httpx
