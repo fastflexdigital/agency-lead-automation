@@ -14,5 +14,8 @@ class Settings(BaseSettings):
     environment: str = "development"
     database_url: Optional[str] = None
 
+    default_phone_region: str = "US"
+    duplicate_window_days: int = 14
+
 
 settings = Settings()
