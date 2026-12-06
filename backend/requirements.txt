@@ -1,8 +1,11 @@
 fastapi
 uvicorn[standard]
 sqlalchemy
+alembic
 pydantic-settings
 python-dotenv
+email-validator
+phonenumbers
 psycopg[binary]
 pytest
 httpx
