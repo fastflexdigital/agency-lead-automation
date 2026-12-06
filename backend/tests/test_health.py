@@ -17,3 +17,18 @@ def test_health() -> None:
     body = response.json()
     assert body["status"] == "ok"
     assert "database" in body
+
+
+def test_cors_preflight_allows_frontend() -> None:
+    response = client.options(
+        "/api/auth/login",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert response.status_code == 200
+    assert (
+        response.headers["access-control-allow-origin"]
+        == "http://localhost:5173"
+    )
