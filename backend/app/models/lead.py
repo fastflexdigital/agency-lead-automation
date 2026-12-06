@@ -33,6 +33,7 @@ class Lead(Base):
     company: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     source: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    lost_reason: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     status: Mapped[LeadStatus] = mapped_column(
         Enum(
             LeadStatus,
