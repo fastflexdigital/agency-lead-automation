@@ -1,0 +1,24 @@
+from fastapi import FastAPI
+
+from app.config import settings
+from app.database import database_status
+
+app = FastAPI(title=settings.app_name, version="0.1.0")
+
+
+@app.get("/")
+def root() -> dict:
+    return {
+        "app": settings.app_name,
+        "status": "ok",
+        "docs": "/docs",
+    }
+
+
+@app.get("/api/health")
+def health() -> dict:
+    return {
+        "status": "ok",
+        "environment": settings.environment,
+        "database": database_status(),
+    }
