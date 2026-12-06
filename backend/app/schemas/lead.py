@@ -24,14 +24,17 @@ class LeadCreate(BaseModel):
             raise ValueError("Name must not be empty")
         return value
 
-    @field_validator("email")
+    @field_validator("email", mode="before")
     @classmethod
-    def normalize_email(cls, value: EmailStr) -> str:
-        return str(value).strip().lower()
+    def normalize_email(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
 
     @field_validator("phone")
     @classmethod
     def normalize_phone(cls, value: str) -> str:
+        value = value.strip()
         try:
             parsed = phonenumbers.parse(value, settings.default_phone_region)
         except phonenumbers.NumberParseException as exc:

@@ -2,8 +2,11 @@ from fastapi import FastAPI
 
 from app.config import settings
 from app.database import database_status
+from app.routes.public import router as public_router
 
 app = FastAPI(title=settings.app_name, version="0.1.0")
+
+app.include_router(public_router)
 
 
 @app.get("/")
