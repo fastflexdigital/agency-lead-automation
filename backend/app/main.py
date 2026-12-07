@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.database import database_status
+from app.routes.ai_suggestions import router as ai_suggestions_router
 from app.routes.auth import router as auth_router
 from app.routes.dashboard import router as dashboard_router
 from app.routes.followups import router as followups_router
@@ -47,6 +48,7 @@ app.include_router(auth_router)
 app.include_router(public_router)
 app.include_router(webhooks_router)
 app.include_router(leads_router)
+app.include_router(ai_suggestions_router)
 app.include_router(followups_router)
 app.include_router(dashboard_router)
 

@@ -4,6 +4,12 @@ import AppLayout from "../components/AppLayout";
 import Header from "../components/Header";
 import StatusBadge from "../components/StatusBadge";
 import { useAuth } from "../context/AuthContext";
+import {
+  acceptAISuggestion,
+  fetchAISuggestions,
+  generateAISuggestion,
+  rejectAISuggestion,
+} from "../services/aiSuggestions";
 import { deleteLead, fetchLead, updateLead } from "../services/leads";
 
 const STATUSES = ["New", "Contacted", "Qualified", "Converted", "Lost"];
@@ -25,6 +31,11 @@ export default function LeadDetails() {
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [suggestions, setSuggestions] = useState([]);
+  const [aiLoading, setAiLoading] = useState(true);
+  const [aiError, setAiError] = useState("");
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [reviewingSuggestionId, setReviewingSuggestionId] = useState(null);
   const [form, setForm] = useState({
     status: "New",
     lost_reason: "",
@@ -59,6 +70,30 @@ export default function LeadDetails() {
     }
 
     load();
+    return () => {
+      cancelled = true;
+    };
+  }, [token, id]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadSuggestions() {
+      setAiLoading(true);
+      setAiError("");
+      try {
+        const data = await fetchAISuggestions(token, id);
+        if (!cancelled) setSuggestions(data.items || []);
+      } catch (err) {
+        if (!cancelled) {
+          setAiError(err.message || "Failed to load AI suggestions.");
+        }
+      } finally {
+        if (!cancelled) setAiLoading(false);
+      }
+    }
+
+    loadSuggestions();
     return () => {
       cancelled = true;
     };
@@ -116,6 +151,45 @@ export default function LeadDetails() {
       setDeleting(false);
     }
   }
+
+  async function handleGenerateSuggestion() {
+    setAiGenerating(true);
+    setAiError("");
+    try {
+      const created = await generateAISuggestion(token, id);
+      setSuggestions((previous) => [created, ...previous]);
+    } catch (err) {
+      setAiError(err.message || "Failed to generate AI suggestion.");
+    } finally {
+      setAiGenerating(false);
+    }
+  }
+
+  async function handleReviewSuggestion(suggestionId, action) {
+    setReviewingSuggestionId(suggestionId);
+    setAiError("");
+    try {
+      const updated =
+        action === "accept"
+          ? await acceptAISuggestion(token, suggestionId)
+          : await rejectAISuggestion(token, suggestionId);
+      setSuggestions((previous) =>
+        previous.map((item) => (item.id === updated.id ? updated : item)),
+      );
+    } catch (err) {
+      setAiError(err.message || "Failed to review AI suggestion.");
+    } finally {
+      setReviewingSuggestionId(null);
+    }
+  }
+
+  const latestSuggestion = suggestions[0] || null;
+  const reviewBadgeClass =
+    latestSuggestion?.review_status === "Accepted"
+      ? "badge badge--ai-accepted"
+      : latestSuggestion?.review_status === "Rejected"
+        ? "badge badge--ai-rejected"
+        : "badge badge--ai-pending";
 
   return (
     <AppLayout>
@@ -193,6 +267,111 @@ export default function LeadDetails() {
                   <p className="detail-message">{lead.message}</p>
                 </>
               ) : null}
+            </div>
+
+            <div className="panel">
+              <div className="panel__head">
+                <h2 className="panel__title">AI suggestion</h2>
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  onClick={handleGenerateSuggestion}
+                  disabled={aiGenerating || loading}
+                >
+                  {aiGenerating
+                    ? "Generating…"
+                    : latestSuggestion
+                      ? "Generate new"
+                      : "Generate suggestion"}
+                </button>
+              </div>
+              {aiError ? <p className="alert alert--error">{aiError}</p> : null}
+              {aiLoading ? (
+                <p className="muted">Loading AI suggestion…</p>
+              ) : !latestSuggestion ? (
+                <p className="muted">
+                  No AI suggestion yet. Generate one to help categorize this
+                  lead.
+                </p>
+              ) : (
+                <>
+                  <div className="detail-grid">
+                    <div className="detail-field">
+                      <span className="detail-field__label">Category</span>
+                      <span className="detail-field__value">
+                        {latestSuggestion.category}
+                      </span>
+                    </div>
+                    <div className="detail-field">
+                      <span className="detail-field__label">Review status</span>
+                      <span>
+                        <span className={reviewBadgeClass}>
+                          {latestSuggestion.review_status}
+                        </span>
+                      </span>
+                    </div>
+                    <div className="detail-field">
+                      <span className="detail-field__label">Model</span>
+                      <span className="detail-field__value">
+                        {latestSuggestion.model_name}
+                      </span>
+                    </div>
+                    <div className="detail-field">
+                      <span className="detail-field__label">Generated</span>
+                      <span className="detail-field__value">
+                        {formatDateTime(latestSuggestion.created_at)}
+                      </span>
+                    </div>
+                    {latestSuggestion.reviewed_at ? (
+                      <div className="detail-field">
+                        <span className="detail-field__label">Reviewed</span>
+                        <span className="detail-field__value">
+                          {formatDateTime(latestSuggestion.reviewed_at)}
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
+                  <span
+                    className="detail-field__label"
+                    style={{ display: "block", marginTop: 18 }}
+                  >
+                    Summary
+                  </span>
+                  <p className="detail-message">{latestSuggestion.summary}</p>
+                  {latestSuggestion.review_status === "Pending" ? (
+                    <div className="form-actions">
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() =>
+                          handleReviewSuggestion(
+                            latestSuggestion.id,
+                            "accept",
+                          )
+                        }
+                        disabled={reviewingSuggestionId !== null}
+                      >
+                        {reviewingSuggestionId === latestSuggestion.id
+                          ? "Saving…"
+                          : "Accept"}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        onClick={() =>
+                          handleReviewSuggestion(
+                            latestSuggestion.id,
+                            "reject",
+                          )
+                        }
+                        disabled={reviewingSuggestionId !== null}
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  ) : null}
+                </>
+              )}
             </div>
 
             <form className="panel" onSubmit={handleSubmit}>

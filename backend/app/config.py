@@ -44,6 +44,16 @@ class Settings(BaseSettings):
     delivery_processing_timeout_seconds: int = 300
     auto_follow_up_delay_hours: int = 0
 
+    gemini_enabled: bool = False
+    gemini_api_key: Optional[str] = None
+    gemini_model: str = "gemini-2.5-flash"
+    gemini_api_base_url: str = (
+        "https://generativelanguage.googleapis.com/v1beta"
+    )
+    gemini_timeout_seconds: float = 15.0
+    gemini_max_output_tokens: int = 256
+    gemini_generation_lock_seconds: int = 30
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [

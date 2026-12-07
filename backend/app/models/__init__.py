@@ -1,3 +1,9 @@
+from app.models.ai_suggestion import (
+    AISuggestionReviewStatus,
+    LeadAIGenerationLock,
+    LeadAISuggestion,
+    LeadCategory,
+)
 from app.models.delivery import (
     DeliveryAttempt,
     DeliveryAttemptStatus,
@@ -11,6 +17,7 @@ from app.models.lead import OPEN_LEAD_STATUSES, Lead, LeadStatus
 from app.models.user import User, UserRole
 
 __all__ = [
+    "AISuggestionReviewStatus",
     "DeliveryAttempt",
     "DeliveryAttemptStatus",
     "DeliveryEventType",
@@ -20,6 +27,9 @@ __all__ = [
     "InboundEvent",
     "InboundEventStatus",
     "Lead",
+    "LeadAIGenerationLock",
+    "LeadAISuggestion",
+    "LeadCategory",
     "LeadStatus",
     "NotificationDelivery",
     "OPEN_LEAD_STATUSES",

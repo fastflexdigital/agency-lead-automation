@@ -4,7 +4,7 @@
 
 FastFlex LeadFlow is a portfolio project exploring how small marketing and digital agencies can centralize incoming enquiries and manage their lead follow-up process.
 
-> **Development status:** MVP in progress. Backend foundation, public capture, authentication, and the React dashboard (M1–M4) are complete; notification and follow-up automation (M5) is in progress.
+> **Development status:** MVP in progress. Backend foundation, public capture, authentication, the React dashboard, and notification/follow-up automation (M1–M5) are complete; AI-assisted lead features (M6) are in progress.
 
 ## The Problem
 
@@ -72,8 +72,8 @@ FastAPI will remain the source of truth for lead records. Automation workflows w
 | M2 | Public lead capture and validation | Complete |
 | M3 | Authentication and lead management | Complete |
 | M4 | Agency dashboard | Complete |
-| M5 | Notifications and follow-up automation | In progress |
-| M6 | AI-assisted lead features | Planned |
+| M5 | Notifications and follow-up automation | Complete |
+| M6 | AI-assisted lead features | In progress |
 | M7 | Deployment, testing and documentation | Planned |
 
 See the repository's GitHub Milestones and Issues for implementation tasks.
@@ -233,6 +233,50 @@ The signature is HMAC-SHA256 over `<timestamp>.<raw request body>`. Callbacks ar
 | `POST` | `/api/follow-ups/{id}/complete` | Mark a follow-up complete |
 
 All follow-up endpoints except the signed n8n callback require staff authentication.
+
+## AI-Assisted Lead Categorization (M6)
+
+Gemini categorization is optional and disabled by default. It is triggered explicitly by staff from the lead detail page; creating or opening a lead never calls Gemini automatically. Suggestions are stored separately from canonical lead data and never overwrite lead fields.
+
+### Configuration
+
+```text
+GEMINI_ENABLED=false
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-2.5-flash
+GEMINI_API_BASE_URL=https://generativelanguage.googleapis.com/v1beta
+GEMINI_TIMEOUT_SECONDS=15
+GEMINI_MAX_OUTPUT_TOKENS=256
+GEMINI_GENERATION_LOCK_SECONDS=30
+```
+
+Keep `GEMINI_API_KEY` in `.env`, never in source control. With `GEMINI_ENABLED=false` or no key, generation returns `503`; listing and reviewing stored suggestions continue to work. Tests mock Gemini and do not require a real key.
+
+### Allowed categories
+
+`Web Design`, `Web Development`, `SEO`, `Paid Advertising`, `Social Media`, `Branding`, `Content Marketing`, `General Inquiry`, `Other`.
+
+### Behavior and safety
+
+- Only company, source, and message are sent to Gemini. Lead name, email, and phone are never included.
+- Basic PII redaction removes email addresses, phone numbers, SSNs, and the lead's own name from outbound company/message text.
+- Lead content is treated as untrusted data. The system instruction says to classify only and ignore embedded instructions.
+- Gemini must return JSON matching the approved category enum and a non-empty summary of at most 500 characters. Unknown categories, extra fields, malformed JSON, and oversized summaries are rejected.
+- Provider errors return safe generic messages. API keys, prompts, raw provider responses, and raw exceptions are never logged or returned.
+- A database-backed lease prevents concurrent generation requests for the same lead. Stale leases expire automatically.
+- Accept/reject actions use atomic conditional updates and record the reviewing staff user. Repeated review actions return `409`.
+- No automatic retries are performed.
+
+### AI API
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/leads/{lead_id}/ai-suggestions` | Generate and store a suggestion |
+| `GET` | `/api/leads/{lead_id}/ai-suggestions` | List stored suggestions |
+| `POST` | `/api/ai-suggestions/{id}/accept` | Accept a pending suggestion |
+| `POST` | `/api/ai-suggestions/{id}/reject` | Reject a pending suggestion |
+
+All AI endpoints require staff authentication.
 
 ## Project Principles
 

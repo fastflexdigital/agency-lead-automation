@@ -429,6 +429,21 @@ p {
   color: #fca5a5;
   border-color: rgba(239, 68, 68, 0.3);
 }
+.badge--ai-pending {
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--amber);
+  border-color: rgba(245, 158, 11, 0.3);
+}
+.badge--ai-accepted {
+  background: rgba(34, 197, 94, 0.14);
+  color: var(--green);
+  border-color: rgba(34, 197, 94, 0.3);
+}
+.badge--ai-rejected {
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.3);
+}
 
 /* ---------- Toolbar / filters ---------- */
 
