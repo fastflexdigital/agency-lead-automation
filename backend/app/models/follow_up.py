@@ -54,6 +54,12 @@ class FollowUp(Base):
         Integer, nullable=False, default=0, server_default="0"
     )
     max_attempts: Mapped[int] = mapped_column(Integer, nullable=False)
+    delivery_generation: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    max_delivery_generations: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=3, server_default="3"
+    )
     next_attempt_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

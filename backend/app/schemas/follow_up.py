@@ -64,6 +64,8 @@ class FollowUpRead(BaseModel):
     due_at: datetime
     attempt_count: int
     max_attempts: int
+    delivery_generation: int
+    max_delivery_generations: int
     next_attempt_at: Optional[datetime] = None
     last_attempt_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None

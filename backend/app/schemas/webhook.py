@@ -12,7 +12,7 @@ class FollowUpCallback(BaseModel):
     event_type: CallbackEventType
     status: CallbackStatus
     completed_at: Optional[datetime] = None
-    error: Optional[str] = Field(default=None, max_length=1000)
+    error: Optional[str] = Field(default=None, max_length=255)
 
     @field_validator("event_id")
     @classmethod

@@ -82,6 +82,10 @@ def create_public_lead(
                 due_at=due_at,
                 attempt_count=0,
                 max_attempts=settings.follow_up_max_attempts,
+                delivery_generation=0,
+                max_delivery_generations=(
+                    settings.follow_up_max_delivery_generations
+                ),
                 next_attempt_at=due_at,
                 idempotency_key=f"lead:{lead.id}:auto-follow-up",
             )

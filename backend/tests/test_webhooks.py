@@ -127,6 +127,55 @@ def test_callback_records_failure_reason(
     assert stored is not None
     assert stored.status == FollowUpStatus.FAILED
     assert stored.failure_reason == "No answer after three calls"
+    assert stored.completed_at is None
+
+
+def test_callback_accepts_maximum_error_length(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "n8n_callback_secret", SECRET)
+    follow_up = _create_follow_up(db_session, _create_lead(db_session))
+    error = "x" * 255
+    payload = {
+        "event_id": "event-max-error",
+        "event_type": "follow_up.failed",
+        "status": "Failed",
+        "error": error,
+    }
+
+    response = _post_callback(client, follow_up.id, payload)
+
+    assert response.status_code == 200
+    stored = db_session.get(FollowUp, follow_up.id)
+    assert stored is not None
+    assert stored.status == FollowUpStatus.FAILED
+    assert stored.failure_reason == error
+    assert stored.completed_at is None
+
+
+def test_callback_rejects_error_over_database_limit(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "n8n_callback_secret", SECRET)
+    follow_up = _create_follow_up(db_session, _create_lead(db_session))
+    payload = {
+        "event_id": "event-too-long-error",
+        "event_type": "follow_up.failed",
+        "status": "Failed",
+        "error": "x" * 256,
+    }
+
+    response = _post_callback(client, follow_up.id, payload)
+
+    assert response.status_code == 400
+    stored = db_session.get(FollowUp, follow_up.id)
+    assert stored is not None
+    assert stored.status == FollowUpStatus.PROCESSING
+    assert db_session.execute(select(InboundEvent)).scalars().all() == []
 
 
 def test_duplicate_callback_event_is_idempotent(

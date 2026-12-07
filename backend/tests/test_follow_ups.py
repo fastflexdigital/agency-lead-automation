@@ -149,6 +149,10 @@ def test_create_and_idempotent_follow_up(
     assert created["lead_id"] == lead.id
     assert created["attempt_count"] == 0
     assert created["max_attempts"] == settings.follow_up_max_attempts
+    assert created["delivery_generation"] == 0
+    assert created["max_delivery_generations"] == (
+        settings.follow_up_max_delivery_generations
+    )
 
 
 def test_idempotency_key_cannot_cross_leads(
@@ -275,6 +279,8 @@ def test_retry_failed_follow_up_extends_generation(
         due_at=utcnow() - timedelta(hours=1),
         attempt_count=settings.follow_up_max_attempts,
         max_attempts=settings.follow_up_max_attempts,
+        delivery_generation=2,
+        max_delivery_generations=settings.follow_up_max_delivery_generations,
         failure_reason="delivery_exhausted",
     )
     db_session.add(follow_up)
@@ -289,6 +295,9 @@ def test_retry_failed_follow_up_extends_generation(
     body = response.json()
     assert body["status"] == "Pending"
     assert body["max_attempts"] == settings.follow_up_max_attempts * 2
+    assert body["max_delivery_generations"] == (
+        2 + settings.follow_up_max_delivery_generations
+    )
     assert body["failure_reason"] is None
 
 
@@ -357,6 +366,7 @@ def test_dispatcher_claims_due_follow_up_and_sends_event(
     assert stored is not None
     assert stored.status == FollowUpStatus.PROCESSING
     assert stored.attempt_count == 1
+    assert stored.delivery_generation == 1
     assert delivery.status == DeliveryStatus.SUCCEEDED
     assert delivery.event_type == DeliveryEventType.FOLLOW_UP_DUE
     assert len(calls) == 1
@@ -375,7 +385,7 @@ def test_dispatcher_claims_due_follow_up_and_sends_event(
     assert len(audit.json()[0]["attempts"]) == 1
 
 
-def test_dispatcher_exhaustion_retries_follow_up_generation(
+def test_dispatcher_exhaustion_does_not_consume_execution_attempt(
     client: TestClient,
     db_session: Session,
     auth_headers: dict[str, str],
@@ -403,10 +413,12 @@ def test_dispatcher_exhaustion_retries_follow_up_generation(
     assert delivery.status == DeliveryStatus.EXHAUSTED
     assert stored is not None
     assert stored.status == FollowUpStatus.PENDING
+    assert stored.attempt_count == 0
+    assert stored.delivery_generation == 1
     assert stored.next_attempt_at is not None
 
 
-def test_dispatcher_marks_follow_up_failed_after_max_attempts(
+def test_repeated_delivery_failures_do_not_consume_execution_attempts(
     client: TestClient,
     db_session: Session,
     auth_headers: dict[str, str],
@@ -414,14 +426,69 @@ def test_dispatcher_marks_follow_up_failed_after_max_attempts(
 ) -> None:
     monkeypatch.setattr(settings, "n8n_webhook_url", WEBHOOK_URL)
     monkeypatch.setattr(settings, "delivery_max_attempts", 1)
+    monkeypatch.setattr(settings, "follow_up_max_delivery_generations", 3)
+    _record_post(monkeypatch, FakeResponse(500))
+    lead = _create_lead(db_session)
+    follow_up = _create_follow_up(
+        client,
+        auth_headers,
+        lead.id,
+        due_at=utcnow() - timedelta(minutes=1),
+    )
+
+    for _ in range(3):
+        run_dispatch_cycle(db_session)
+        stored = db_session.get(FollowUp, follow_up["id"])
+        assert stored is not None
+        if stored.status == FollowUpStatus.PENDING:
+            stored.next_attempt_at = utcnow() - timedelta(seconds=1)
+            db_session.commit()
+
+    stored = db_session.get(FollowUp, follow_up["id"])
+    deliveries = (
+        db_session.execute(
+            select(NotificationDelivery)
+            .where(
+                NotificationDelivery.follow_up_id == follow_up["id"]
+            )
+            .order_by(NotificationDelivery.id)
+        )
+        .scalars()
+        .all()
+    )
+    assert stored is not None
+    assert stored.status == FollowUpStatus.FAILED
+    assert stored.failure_reason == "delivery_exhausted"
+    assert stored.attempt_count == 0
+    assert stored.max_attempts == settings.follow_up_max_attempts
+    assert stored.delivery_generation == 3
+    assert [delivery.status for delivery in deliveries] == [
+        DeliveryStatus.EXHAUSTED,
+        DeliveryStatus.EXHAUSTED,
+        DeliveryStatus.EXHAUSTED,
+    ]
+    assert len({delivery.idempotency_key for delivery in deliveries}) == 3
+
+
+def test_dispatcher_marks_follow_up_failed_after_max_delivery_generations(
+    client: TestClient,
+    db_session: Session,
+    auth_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "n8n_webhook_url", WEBHOOK_URL)
+    monkeypatch.setattr(settings, "delivery_max_attempts", 1)
+    monkeypatch.setattr(settings, "follow_up_max_delivery_generations", 3)
     _record_post(monkeypatch, FakeResponse(500))
     lead = _create_lead(db_session)
     follow_up = FollowUp(
         lead_id=lead.id,
         status=FollowUpStatus.PENDING,
         due_at=utcnow() - timedelta(hours=1),
-        attempt_count=settings.follow_up_max_attempts - 1,
+        attempt_count=0,
         max_attempts=settings.follow_up_max_attempts,
+        delivery_generation=2,
+        max_delivery_generations=3,
         next_attempt_at=utcnow() - timedelta(minutes=1),
     )
     db_session.add(follow_up)
@@ -434,3 +501,5 @@ def test_dispatcher_marks_follow_up_failed_after_max_attempts(
     assert stored is not None
     assert stored.status == FollowUpStatus.FAILED
     assert stored.failure_reason == "delivery_exhausted"
+    assert stored.attempt_count == 0
+    assert stored.delivery_generation == 3

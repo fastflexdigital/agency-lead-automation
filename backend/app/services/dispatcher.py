@@ -105,9 +105,12 @@ def _set_follow_up_after_delivery_exhaustion(
     if follow_up is None or follow_up.status != FollowUpStatus.PROCESSING:
         return
 
-    if follow_up.attempt_count < follow_up.max_attempts:
+    if (
+        follow_up.delivery_generation
+        < follow_up.max_delivery_generations
+    ):
         delay = _retry_delay(
-            follow_up.attempt_count,
+            follow_up.delivery_generation,
             settings.follow_up_retry_base_seconds,
             settings.follow_up_retry_max_seconds,
         )
@@ -250,7 +253,7 @@ def claim_due_follow_ups(
             )
             .values(
                 status=FollowUpStatus.PROCESSING,
-                attempt_count=FollowUp.attempt_count + 1,
+                delivery_generation=FollowUp.delivery_generation + 1,
                 last_attempt_at=current,
                 next_attempt_at=None,
             )
@@ -266,10 +269,11 @@ def claim_due_follow_ups(
             .where(FollowUp.id == follow_up_id)
         ).scalar_one()
         event_id = (
-            f"follow_up:{follow_up.id}:due:{follow_up.attempt_count}"
+            f"follow_up:{follow_up.id}:due:"
+            f"{follow_up.delivery_generation}"
         )
         payload = build_follow_up_due_event(
-            follow_up, follow_up.attempt_count, event_id
+            follow_up, follow_up.attempt_count + 1, event_id
         )
         enqueue_delivery(
             db,
@@ -406,6 +410,16 @@ def dispatch_claimed_delivery(
         delivery.status = DeliveryStatus.SUCCEEDED
         delivery.last_error = None
         delivery.next_attempt_at = None
+        if (
+            delivery.event_type == DeliveryEventType.FOLLOW_UP_DUE
+            and delivery.follow_up_id is not None
+        ):
+            db.execute(
+                update(FollowUp)
+                .where(FollowUp.id == delivery.follow_up_id)
+                .values(attempt_count=FollowUp.attempt_count + 1)
+                .execution_options(synchronize_session=False)
+            )
     else:
         delivery.last_error = result.error or "unknown_error"
         if delivery.attempt_count < delivery.max_attempts:

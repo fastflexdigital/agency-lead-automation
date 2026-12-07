@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     dispatch_interval_seconds: float = 30.0
     dispatch_batch_size: int = 20
     follow_up_max_attempts: int = 3
+    follow_up_max_delivery_generations: int = 3
     follow_up_retry_base_seconds: int = 60
     follow_up_retry_max_seconds: int = 3600
     follow_up_processing_timeout_minutes: int = 30

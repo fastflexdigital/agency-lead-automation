@@ -37,6 +37,7 @@ def _create_follow_up(
     lead: Lead,
     *,
     attempt_count: int = 1,
+    delivery_generation: int = 0,
     last_attempt_at=None,
 ) -> FollowUp:
     follow_up = FollowUp(
@@ -45,6 +46,8 @@ def _create_follow_up(
         due_at=utcnow() - timedelta(hours=1),
         attempt_count=attempt_count,
         max_attempts=settings.follow_up_max_attempts,
+        delivery_generation=delivery_generation,
+        max_delivery_generations=settings.follow_up_max_delivery_generations,
         last_attempt_at=last_attempt_at or utcnow(),
     )
     db.add(follow_up)
@@ -166,7 +169,8 @@ def test_stale_delivery_exhaustion_updates_follow_up(
     follow_up = _create_follow_up(
         db_session,
         lead,
-        attempt_count=settings.follow_up_max_attempts,
+        attempt_count=0,
+        delivery_generation=settings.follow_up_max_delivery_generations,
         last_attempt_at=now,
     )
     delivery = NotificationDelivery(
@@ -197,3 +201,4 @@ def test_stale_delivery_exhaustion_updates_follow_up(
     assert stored_follow_up is not None
     assert stored_follow_up.status == FollowUpStatus.FAILED
     assert stored_follow_up.failure_reason == "delivery_exhausted"
+    assert stored_follow_up.attempt_count == 0

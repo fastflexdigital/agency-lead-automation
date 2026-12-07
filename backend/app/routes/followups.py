@@ -98,6 +98,10 @@ def create_follow_up(
         due_at=payload.due_at,
         attempt_count=0,
         max_attempts=settings.follow_up_max_attempts,
+        delivery_generation=0,
+        max_delivery_generations=(
+            settings.follow_up_max_delivery_generations
+        ),
         next_attempt_at=payload.due_at,
         notes=payload.notes,
         idempotency_key=key,
@@ -316,6 +320,10 @@ def retry_follow_up(
             status=FollowUpStatus.PENDING,
             max_attempts=(
                 FollowUp.attempt_count + settings.follow_up_max_attempts
+            ),
+            max_delivery_generations=(
+                FollowUp.delivery_generation
+                + settings.follow_up_max_delivery_generations
             ),
             next_attempt_at=now,
             completed_at=None,

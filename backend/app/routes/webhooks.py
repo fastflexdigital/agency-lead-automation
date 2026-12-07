@@ -152,7 +152,11 @@ async def receive_follow_up_callback(
     now = datetime.now(timezone.utc)
     values = {
         "status": new_status,
-        "completed_at": payload.completed_at or now,
+        "completed_at": (
+            (payload.completed_at or now)
+            if new_status == FollowUpStatus.COMPLETED
+            else None
+        ),
         "next_attempt_at": None,
         "failure_reason": (
             None

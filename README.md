@@ -131,6 +131,7 @@ DISPATCH_BATCH_SIZE=20
 AUTO_FOLLOW_UP_DELAY_HOURS=0
 
 FOLLOW_UP_MAX_ATTEMPTS=3
+FOLLOW_UP_MAX_DELIVERY_GENERATIONS=3
 FOLLOW_UP_RETRY_BASE_SECONDS=60
 FOLLOW_UP_RETRY_MAX_SECONDS=3600
 FOLLOW_UP_PROCESSING_TIMEOUT_MINUTES=30
@@ -207,12 +208,14 @@ The signature is HMAC-SHA256 over `<timestamp>.<raw request body>`. Callbacks ar
 
 ### Delivery behavior
 
-- Each delivery has its own attempt counter and immutable attempt history. HTTP retry failures do not consume follow-up execution attempts.
+- Each delivery has its own attempt counter and immutable attempt history. HTTP retry failures only change the delivery.
+- A follow-up execution attempt is consumed only after n8n accepts the event with a 2xx response.
+- Delivery generations use stable unique event IDs (`follow_up:{id}:due:{generation}`). Delivery retries do not consume execution attempts.
 - Failed deliveries are retried with exponential backoff up to `DELIVERY_MAX_ATTEMPTS`.
-- If delivery retries are exhausted while the follow-up still has execution attempts left, the follow-up returns to `Pending` for a new delivery generation. Otherwise it becomes `Failed` with `failure_reason=delivery_exhausted`.
+- If delivery retries are exhausted, the follow-up returns to `Pending` for a new delivery generation while `FOLLOW_UP_MAX_DELIVERY_GENERATIONS` allows it. After that it becomes `Failed` with `failure_reason=delivery_exhausted`, without consuming an execution attempt.
 - A successful `follow_up.due` delivery leaves the follow-up in `Processing` until n8n calls back.
 - Stale `Processing` follow-ups become `Failed` with `failure_reason=processing_timeout`; they do not auto-restart.
-- Staff can inspect deliveries, retry a failed follow-up, cancel a pending/failed follow-up, or mark one complete. Staff retry extends the allowed attempt generation without deleting the audit history.
+- Staff can inspect deliveries, retry a failed follow-up, cancel a pending/failed follow-up, or mark one complete. Staff retry extends both execution and delivery-generation allowances without deleting the audit history.
 - Stored payloads and secrets are never written to logs.
 
 ### Follow-up API
