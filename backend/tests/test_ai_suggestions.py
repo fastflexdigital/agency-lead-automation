@@ -376,6 +376,40 @@ def test_list_suggestions_lead_not_found(
     assert response.status_code == 404
 
 
+def test_reviewing_one_suggestion_leaves_other_pending(
+    client: TestClient,
+    db_session: Session,
+    auth_headers: dict[str, str],
+) -> None:
+    lead = _create_lead(db_session)
+    older = _create_suggestion(
+        db_session,
+        lead.id,
+        created_at=utcnow() - timedelta(minutes=5),
+    )
+    newer = _create_suggestion(
+        db_session,
+        lead.id,
+        category=LeadCategory.SEO,
+        created_at=utcnow(),
+    )
+
+    response = client.post(
+        f"/api/ai-suggestions/{older.id}/accept",
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200
+    db_session.expire_all()
+    stored_older = db_session.get(LeadAISuggestion, older.id)
+    stored_newer = db_session.get(LeadAISuggestion, newer.id)
+    assert stored_older is not None
+    assert stored_newer is not None
+    assert stored_older.review_status == AISuggestionReviewStatus.ACCEPTED
+    assert stored_newer.review_status == AISuggestionReviewStatus.PENDING
+    assert stored_newer.reviewed_at is None
+
+
 def test_accept_suggestion_records_reviewer_without_changing_lead(
     client: TestClient,
     db_session: Session,

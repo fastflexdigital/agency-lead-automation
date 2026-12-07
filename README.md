@@ -35,7 +35,7 @@ LeadFlow aims to provide a central application for capturing, organizing, and tr
 | Validation | Pydantic |
 | Automation | n8n |
 | AI integration | Gemini API (optional phase) |
-| Testing | pytest |
+| Testing | pytest, Vitest + Testing Library |
 | Version control | Git + GitHub |
 
 ## Architecture
@@ -104,7 +104,7 @@ copy .env.example .env
 npm run dev
 ```
 
-The dashboard runs at http://localhost:5173. The backend allows this origin via `CORS_ORIGINS`.
+The dashboard runs at http://localhost:5173. The backend allows this origin via `CORS_ORIGINS`. Run frontend tests with `npm test`.
 
 ## Frontend Decisions
 
@@ -260,7 +260,7 @@ Keep `GEMINI_API_KEY` in `.env`, never in source control. With `GEMINI_ENABLED=f
 
 - Only company, source, and message are sent to Gemini. Lead name, email, and phone are never included.
 - Basic PII redaction removes email addresses, phone numbers, SSNs, and the lead's own name from outbound company/message text.
-- Lead content is treated as untrusted data. The system instruction says to classify only and ignore embedded instructions.
+- Lead content is treated as untrusted data, and the model is instructed to classify only and ignore embedded instructions. These are mitigations; the app does not deterministically detect or block prompt-injection text.
 - Gemini must return JSON matching the approved category enum and a non-empty summary of at most 500 characters. Unknown categories, extra fields, malformed JSON, and oversized summaries are rejected.
 - Provider errors return safe generic messages. API keys, prompts, raw provider responses, and raw exceptions are never logged or returned.
 - A database-backed lease prevents concurrent generation requests for the same lead. Stale leases expire automatically.
