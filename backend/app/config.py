@@ -25,6 +25,23 @@ class Settings(BaseSettings):
 
     n8n_webhook_url: Optional[str] = None
     n8n_webhook_timeout_seconds: float = 10.0
+    n8n_callback_secret: Optional[str] = None
+    n8n_callback_tolerance_seconds: int = 300
+    n8n_callback_max_body_bytes: int = 65536
+    public_base_url: Optional[str] = None
+
+    dispatch_enabled: bool = True
+    dispatch_interval_seconds: float = 30.0
+    dispatch_batch_size: int = 20
+    follow_up_max_attempts: int = 3
+    follow_up_retry_base_seconds: int = 60
+    follow_up_retry_max_seconds: int = 3600
+    follow_up_processing_timeout_minutes: int = 30
+    delivery_max_attempts: int = 3
+    delivery_retry_base_seconds: int = 60
+    delivery_retry_max_seconds: int = 3600
+    delivery_processing_timeout_seconds: int = 300
+    auto_follow_up_delay_hours: int = 0
 
     @property
     def cors_origin_list(self) -> list[str]:

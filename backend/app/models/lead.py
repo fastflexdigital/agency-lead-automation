@@ -1,11 +1,14 @@
 import enum
 from datetime import datetime
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from sqlalchemy import DateTime, Enum, Integer, String, Text, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+
+if TYPE_CHECKING:
+    from app.models.follow_up import FollowUp
 
 
 class LeadStatus(str, enum.Enum):
@@ -57,4 +60,10 @@ class Lead(Base):
         nullable=False,
         server_default=func.now(),
         onupdate=func.now(),
+    )
+
+    follow_ups: Mapped[list["FollowUp"]] = relationship(
+        back_populates="lead",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )
