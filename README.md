@@ -4,7 +4,7 @@
 
 FastFlex LeadFlow is a portfolio project exploring how small marketing and digital agencies can centralize incoming enquiries and manage their lead follow-up process.
 
-> **Development status:** MVP in progress. Backend foundation, public capture, and authentication (M1–M3) are complete; the React dashboard (M4) is in review.
+> **Development status:** MVP in progress. Backend foundation, public capture, authentication, and the React dashboard (M1–M4) are complete; notification and follow-up automation (M5) is in progress.
 
 ## The Problem
 
@@ -71,8 +71,8 @@ FastAPI will remain the source of truth for lead records. Automation workflows w
 | M1 | Backend foundation and configuration | Complete |
 | M2 | Public lead capture and validation | Complete |
 | M3 | Authentication and lead management | Complete |
-| M4 | Agency dashboard | In review |
-| M5 | Notifications and follow-up automation | Planned |
+| M4 | Agency dashboard | Complete |
+| M5 | Notifications and follow-up automation | In progress |
 | M6 | AI-assisted lead features | Planned |
 | M7 | Deployment, testing and documentation | Planned |
 
@@ -111,30 +111,51 @@ The dashboard runs at http://localhost:5173. The backend allows this origin via 
 - **Token storage:** the JWT is stored in `localStorage` so staff stay signed in across browser restarts. This is a deliberate MVP trade-off; a hardening pass (M7) can move to httpOnly cookies.
 - **Language:** the frontend uses JavaScript (JSX) rather than TypeScript to keep M4 focused. A TypeScript migration can be evaluated during M7.
 
-## n8n Lead Notifications (M5)
+## n8n Notifications and Follow-ups (M5)
 
-FastAPI emits a one-way `lead.created` event to an n8n webhook after a public lead is saved. n8n never writes back to the lead; FastAPI and PostgreSQL remain the source of truth.
+FastAPI remains the source of truth. Outbound events are written to a transactional outbox in the same database transaction as the lead or follow-up change, then delivered by an in-process dispatcher. This means a committed lead always has a persisted `lead.created` delivery, even if n8n is temporarily unavailable.
 
-### Setup
+### Configuration
 
-1. In n8n, create a workflow that starts with a **Webhook** node (HTTP POST).
-2. Copy the webhook URL.
-3. Set it in `backend/.env`:
+```text
+N8N_WEBHOOK_URL=https://your-n8n-instance/webhook/lead-events
+N8N_WEBHOOK_TIMEOUT_SECONDS=10
+PUBLIC_BASE_URL=http://127.0.0.1:8000
+N8N_CALLBACK_SECRET=replace-with-a-long-random-secret
+N8N_CALLBACK_TOLERANCE_SECONDS=300
+N8N_CALLBACK_MAX_BODY_BYTES=65536
 
-   ```text
-   N8N_WEBHOOK_URL=https://your-n8n-instance/webhook/lead-created
-   N8N_WEBHOOK_TIMEOUT_SECONDS=10
-   ```
+DISPATCH_ENABLED=true
+DISPATCH_INTERVAL_SECONDS=30
+DISPATCH_BATCH_SIZE=20
+AUTO_FOLLOW_UP_DELAY_HOURS=0
 
-4. Restart the backend.
+FOLLOW_UP_MAX_ATTEMPTS=3
+FOLLOW_UP_MAX_DELIVERY_GENERATIONS=3
+FOLLOW_UP_RETRY_BASE_SECONDS=60
+FOLLOW_UP_RETRY_MAX_SECONDS=3600
+FOLLOW_UP_PROCESSING_TIMEOUT_MINUTES=30
 
-If `N8N_WEBHOOK_URL` is empty, the integration is disabled and no requests are made.
+DELIVERY_MAX_ATTEMPTS=3
+DELIVERY_RETRY_BASE_SECONDS=60
+DELIVERY_RETRY_MAX_SECONDS=3600
+DELIVERY_PROCESSING_TIMEOUT_SECONDS=300
+```
 
-### Payload
+`N8N_WEBHOOK_URL` and `N8N_CALLBACK_SECRET` are secrets. Keep them in `.env`, never in source control. If the webhook URL is empty, outbox rows stay `Pending`; the dispatcher does not discard them. If the callback secret is empty, the callback endpoint returns `503`.
+
+Automatic follow-up creation is disabled by default (`AUTO_FOLLOW_UP_DELAY_HOURS=0`). Set a positive number of hours to create one follow-up when a lead is captured.
+
+### Outbound events
+
+All events use one webhook URL and are routed by the `event` field.
+
+`lead.created`:
 
 ```json
 {
   "event": "lead.created",
+  "event_id": "lead:42:created",
   "lead_id": 42,
   "name": "Jane Doe",
   "email": "jane@example.com",
@@ -145,14 +166,73 @@ If `N8N_WEBHOOK_URL` is empty, the integration is disabled and no requests are m
 }
 ```
 
-### Behavior
+`follow_up.due`:
 
-- The event is sent in a background task after the lead is committed, so the API returns `201` without waiting.
-- Non-2xx responses, timeouts, and connection errors are logged and ignored; the lead remains saved.
-- Duplicate (`409`) and validation (`422`) failures never emit an event.
-- Delivery logging, retries, and idempotency are planned for Issue #10.
+```json
+{
+  "event": "follow_up.due",
+  "event_id": "follow_up:7:due:1",
+  "follow_up_id": 7,
+  "lead_id": 42,
+  "name": "Jane Doe",
+  "email": "jane@example.com",
+  "phone": "+12025550123",
+  "due_at": "2026-12-08T09:00:00+00:00",
+  "attempt": 1,
+  "notes": "Check budget and timeline",
+  "callback_url": "http://127.0.0.1:8000/api/webhooks/n8n/follow-ups/7/events"
+}
+```
 
-> The webhook URL is a secret. Keep it in `.env`, never in source control.
+### Callbacks
+
+After n8n handles a `follow_up.due` event, it calls `callback_url` with:
+
+```json
+{
+  "event_id": "n8n-run-abc123",
+  "event_type": "follow_up.completed",
+  "status": "Completed",
+  "completed_at": "2026-12-08T09:05:00+00:00"
+}
+```
+
+For failures, use `event_type: "follow_up.failed"`, `status: "Failed"`, and an optional `error` string. The timestamp and signature headers are required:
+
+```text
+X-LeadFlow-Timestamp: 1765184700
+X-LeadFlow-Signature: sha256=<hex digest>
+```
+
+The signature is HMAC-SHA256 over `<timestamp>.<raw request body>`. Callbacks are rejected when the timestamp is outside the tolerance window, the signature is invalid, the event type and status disagree, or the body exceeds the configured limit. Callback event IDs are unique and replayed IDs return a `duplicate` response. Applying a callback and recording the inbound event happen in one transaction.
+
+### Delivery behavior
+
+- Each delivery has its own attempt counter and immutable attempt history. HTTP retry failures only change the delivery.
+- A follow-up execution attempt is consumed only after n8n accepts the event with a 2xx response.
+- Delivery generations use stable unique event IDs (`follow_up:{id}:due:{generation}`). Delivery retries do not consume execution attempts.
+- Failed deliveries are retried with exponential backoff up to `DELIVERY_MAX_ATTEMPTS`.
+- If delivery retries are exhausted, the follow-up returns to `Pending` for a new delivery generation while `FOLLOW_UP_MAX_DELIVERY_GENERATIONS` allows it. After that it becomes `Failed` with `failure_reason=delivery_exhausted`, without consuming an execution attempt.
+- A successful `follow_up.due` delivery leaves the follow-up in `Processing` until n8n calls back.
+- Stale `Processing` follow-ups become `Failed` with `failure_reason=processing_timeout`; they do not auto-restart.
+- Staff can inspect deliveries, retry a failed follow-up, cancel a pending/failed follow-up, or mark one complete. Staff retry extends both execution and delivery-generation allowances without deleting the audit history.
+- Stored payloads and secrets are never written to logs.
+
+### Follow-up API
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/leads/{lead_id}/follow-ups` | Create a follow-up; optional `Idempotency-Key` |
+| `GET` | `/api/leads/{lead_id}/follow-ups` | List a lead's follow-ups |
+| `GET` | `/api/follow-ups` | List/filter follow-ups |
+| `GET` | `/api/follow-ups/{id}` | Read one follow-up |
+| `GET` | `/api/follow-ups/{id}/deliveries` | Read delivery attempts |
+| `PATCH` | `/api/follow-ups/{id}` | Edit a pending/failed follow-up |
+| `POST` | `/api/follow-ups/{id}/cancel` | Cancel a pending/failed follow-up |
+| `POST` | `/api/follow-ups/{id}/retry` | Retry a failed follow-up |
+| `POST` | `/api/follow-ups/{id}/complete` | Mark a follow-up complete |
+
+All follow-up endpoints except the signed n8n callback require staff authentication.
 
 ## Project Principles
 

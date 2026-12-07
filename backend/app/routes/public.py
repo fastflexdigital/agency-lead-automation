@@ -1,15 +1,18 @@
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
-from fastapi import APIRouter, BackgroundTasks, Depends, status
+from fastapi import APIRouter, Depends, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
+from app.models.delivery import DeliveryEventType
+from app.models.follow_up import FollowUp, FollowUpStatus
 from app.models.lead import OPEN_LEAD_STATUSES, Lead, LeadStatus
 from app.schemas.lead import LeadCreate, LeadDuplicate, LeadRead
-from app.services.n8n import build_lead_created_event, send_lead_created_event
+from app.services.n8n import build_lead_created_event
+from app.services.outbox import enqueue_delivery, utcnow
 
 router = APIRouter(prefix="/api/public", tags=["Public"])
 
@@ -27,12 +30,10 @@ router = APIRouter(prefix="/api/public", tags=["Public"])
 )
 def create_public_lead(
     payload: LeadCreate,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ) -> Lead | JSONResponse:
-    cutoff = datetime.now(timezone.utc) - timedelta(
-        days=settings.duplicate_window_days
-    )
+    now = utcnow()
+    cutoff = now - timedelta(days=settings.duplicate_window_days)
 
     duplicate = db.execute(
         select(Lead)
@@ -53,12 +54,43 @@ def create_public_lead(
             ).model_dump(),
         )
 
-    lead = Lead(**payload.model_dump(), status=LeadStatus.NEW)
+    lead = Lead(
+        **payload.model_dump(),
+        status=LeadStatus.NEW,
+        created_at=now,
+        updated_at=now,
+    )
     db.add(lead)
+    db.flush()
+
+    event_id = f"lead:{lead.id}:created"
+    enqueue_delivery(
+        db,
+        event_type=DeliveryEventType.LEAD_CREATED,
+        idempotency_key=event_id,
+        payload=build_lead_created_event(lead, event_id),
+        lead_id=lead.id,
+        now=now,
+    )
+
+    if settings.auto_follow_up_delay_hours > 0:
+        due_at = now + timedelta(hours=settings.auto_follow_up_delay_hours)
+        db.add(
+            FollowUp(
+                lead_id=lead.id,
+                status=FollowUpStatus.PENDING,
+                due_at=due_at,
+                attempt_count=0,
+                max_attempts=settings.follow_up_max_attempts,
+                delivery_generation=0,
+                max_delivery_generations=(
+                    settings.follow_up_max_delivery_generations
+                ),
+                next_attempt_at=due_at,
+                idempotency_key=f"lead:{lead.id}:auto-follow-up",
+            )
+        )
+
     db.commit()
     db.refresh(lead)
-
-    background_tasks.add_task(
-        send_lead_created_event, build_lead_created_event(lead)
-    )
     return lead

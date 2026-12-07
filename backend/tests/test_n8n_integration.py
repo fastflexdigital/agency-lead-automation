@@ -1,11 +1,22 @@
+from datetime import timedelta
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.models.delivery import (
+    DeliveryAttempt,
+    DeliveryEventType,
+    DeliveryStatus,
+    NotificationDelivery,
+)
 from app.models.lead import Lead, LeadStatus
 from app.services import n8n
+from app.services.dispatcher import run_dispatch_cycle
+from app.services.outbox import utcnow
 
 VALID_LEAD = {
     "name": "Jane Doe",
@@ -52,83 +63,158 @@ def _record_post(
     return calls
 
 
-def test_webhook_sent_after_successful_lead(
+def _create_lead(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _enable_webhook(monkeypatch)
+) -> tuple[int, list[dict]]:
     calls = _record_post(monkeypatch, FakeResponse(200))
-
     response = client.post("/api/public/leads", json=VALID_LEAD)
-
     assert response.status_code == 201
-    body = response.json()
-    assert len(calls) == 1
-
-    call = calls[0]
-    assert call["url"] == WEBHOOK_URL
-    assert call["timeout"] == settings.n8n_webhook_timeout_seconds
-    assert call["json"] == {
-        "event": "lead.created",
-        "lead_id": body["id"],
-        "name": VALID_LEAD["name"],
-        "email": VALID_LEAD["email"],
-        "phone": VALID_LEAD["phone"],
-        "company": VALID_LEAD["company"],
-        "source": VALID_LEAD["source"],
-        "created_at": body["created_at"],
-    }
+    return response.json()["id"], calls
 
 
-def test_webhook_non_2xx_does_not_break_creation(
+def _delivery_for_lead(db: Session, lead_id: int) -> NotificationDelivery:
+    return db.execute(
+        select(NotificationDelivery).where(
+            NotificationDelivery.idempotency_key == f"lead:{lead_id}:created"
+        )
+    ).scalar_one()
+
+
+def test_lead_creation_enqueues_outbox_delivery(
     client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _enable_webhook(monkeypatch)
+    lead_id, calls = _create_lead(client, monkeypatch)
+
+    delivery = _delivery_for_lead(db_session, lead_id)
+
+    assert calls == []
+    assert delivery.status == DeliveryStatus.PENDING
+    assert delivery.event_type == DeliveryEventType.LEAD_CREATED
+    assert delivery.payload["event_id"] == f"lead:{lead_id}:created"
+    assert delivery.payload["lead_id"] == lead_id
+
+
+def test_dispatcher_sends_lead_created_delivery(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _enable_webhook(monkeypatch)
+    lead_id, _ = _create_lead(client, monkeypatch)
+    db_session.expire_all()
+
+    stats = run_dispatch_cycle(db_session)
+
+    delivery = _delivery_for_lead(db_session, lead_id)
+    assert stats["deliveries_succeeded"] == 1
+    assert delivery.status == DeliveryStatus.SUCCEEDED
+    assert delivery.attempt_count == 1
+    assert delivery.last_http_status == 200
+    attempts = db_session.execute(
+        select(DeliveryAttempt).where(DeliveryAttempt.delivery_id == delivery.id)
+    ).scalars().all()
+    assert len(attempts) == 1
+    assert attempts[0].status.value == "Succeeded"
+
+
+def test_dispatcher_records_non_2xx_as_retryable_failure(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _enable_webhook(monkeypatch)
+    lead_id, _ = _create_lead(client, monkeypatch)
     _record_post(monkeypatch, FakeResponse(500))
+    db_session.expire_all()
 
-    response = client.post("/api/public/leads", json=VALID_LEAD)
+    stats = run_dispatch_cycle(db_session)
 
-    assert response.status_code == 201
-    assert db_session.get(Lead, response.json()["id"]) is not None
+    delivery = _delivery_for_lead(db_session, lead_id)
+    assert stats["deliveries_failed"] == 1
+    assert delivery.status == DeliveryStatus.PENDING
+    assert delivery.attempt_count == 1
+    assert delivery.last_http_status == 500
+    assert delivery.last_error == "HTTPStatusError:500"
+    assert delivery.next_attempt_at is not None
+    assert db_session.get(Lead, lead_id) is not None
 
 
-def test_webhook_timeout_does_not_break_creation(
+def test_dispatcher_retry_then_success(
     client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _enable_webhook(monkeypatch)
+    lead_id, _ = _create_lead(client, monkeypatch)
+    _record_post(monkeypatch, FakeResponse(500))
+    db_session.expire_all()
+    run_dispatch_cycle(db_session)
+
+    delivery = _delivery_for_lead(db_session, lead_id)
+    delivery.next_attempt_at = utcnow() - timedelta(seconds=1)
+    db_session.commit()
+    _record_post(monkeypatch, FakeResponse(200))
+
+    run_dispatch_cycle(db_session)
+
+    delivery = _delivery_for_lead(db_session, lead_id)
+    assert delivery.status == DeliveryStatus.SUCCEEDED
+    assert delivery.attempt_count == 2
+
+
+def test_dispatcher_records_timeout(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _enable_webhook(monkeypatch)
+    lead_id, _ = _create_lead(client, monkeypatch)
 
     def fake_post(*args, **kwargs):
         raise httpx.TimeoutException("timed out")
 
     monkeypatch.setattr(n8n.httpx, "post", fake_post)
+    db_session.expire_all()
 
-    response = client.post("/api/public/leads", json=VALID_LEAD)
+    run_dispatch_cycle(db_session)
 
-    assert response.status_code == 201
-    assert db_session.get(Lead, response.json()["id"]) is not None
+    delivery = _delivery_for_lead(db_session, lead_id)
+    assert delivery.status == DeliveryStatus.PENDING
+    assert delivery.last_error == "TimeoutException"
+    assert db_session.get(Lead, lead_id) is not None
 
 
-def test_webhook_connection_error_does_not_break_creation(
+def test_delivery_exhaustion_marks_delivery_exhausted(
     client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _enable_webhook(monkeypatch)
+    monkeypatch.setattr(settings, "delivery_max_attempts", 1)
+    lead_id, _ = _create_lead(client, monkeypatch)
+    _record_post(monkeypatch, FakeResponse(500))
+    db_session.expire_all()
 
-    def fake_post(*args, **kwargs):
-        raise httpx.ConnectError("connection refused")
+    run_dispatch_cycle(db_session)
 
-    monkeypatch.setattr(n8n.httpx, "post", fake_post)
-
-    response = client.post("/api/public/leads", json=VALID_LEAD)
-
-    assert response.status_code == 201
-    assert db_session.get(Lead, response.json()["id"]) is not None
+    delivery = _delivery_for_lead(db_session, lead_id)
+    assert delivery.status == DeliveryStatus.EXHAUSTED
+    assert delivery.next_attempt_at is None
 
 
-def test_duplicate_does_not_trigger_webhook(
+def test_disabled_webhook_leaves_delivery_pending(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lead_id, _ = _create_lead(client, monkeypatch)
+    db_session.expire_all()
+
+    def fail(*args, **kwargs):
+        raise AssertionError("httpx.post must not be called when disabled")
+
+    monkeypatch.setattr(n8n.httpx, "post", fail)
+
+    stats = run_dispatch_cycle(db_session)
+
+    delivery = _delivery_for_lead(db_session, lead_id)
+    assert stats["deliveries_claimed"] == 0
+    assert delivery.status == DeliveryStatus.PENDING
+
+
+def test_duplicate_does_not_enqueue_delivery(
     client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _enable_webhook(monkeypatch)
-    calls = _record_post(monkeypatch, FakeResponse(200))
-
     existing = Lead(
         name="Existing Lead",
         email=VALID_LEAD["email"],
@@ -144,14 +230,14 @@ def test_duplicate_does_not_trigger_webhook(
     )
 
     assert response.status_code == 409
-    assert calls == []
+    deliveries = db_session.execute(select(NotificationDelivery)).scalars().all()
+    assert deliveries == []
 
 
-def test_validation_failure_does_not_trigger_webhook(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+def test_validation_failure_does_not_enqueue_delivery(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _enable_webhook(monkeypatch)
-    calls = _record_post(monkeypatch, FakeResponse(200))
 
     response = client.post(
         "/api/public/leads",
@@ -159,19 +245,5 @@ def test_validation_failure_does_not_trigger_webhook(
     )
 
     assert response.status_code == 422
-    assert calls == []
-
-
-def test_webhook_disabled_when_url_missing(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(settings, "n8n_webhook_url", None)
-
-    def fail(*args, **kwargs):
-        raise AssertionError("httpx.post must not be called when disabled")
-
-    monkeypatch.setattr(n8n.httpx, "post", fail)
-
-    response = client.post("/api/public/leads", json=VALID_LEAD)
-
-    assert response.status_code == 201
+    deliveries = db_session.execute(select(NotificationDelivery)).scalars().all()
+    assert deliveries == []
