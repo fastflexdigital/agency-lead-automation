@@ -10,5 +10,3 @@ phonenumbers
 pwdlib[argon2]
 PyJWT
 psycopg[binary]
-pytest
-httpx
