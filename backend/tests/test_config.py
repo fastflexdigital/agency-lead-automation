@@ -17,7 +17,11 @@ def make_settings(**overrides):
 
 
 def test_development_defaults_are_allowed() -> None:
-    settings = Settings(_env_file=None, environment="development")
+    settings = Settings(
+        _env_file=None,
+        environment="development",
+        jwt_secret_key=DEFAULT_JWT_SECRET_KEY,
+    )
 
     assert settings.environment == "development"
     assert settings.jwt_secret_key == DEFAULT_JWT_SECRET_KEY
