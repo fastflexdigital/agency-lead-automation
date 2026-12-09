@@ -31,7 +31,7 @@ services:
       - key: RUN_MIGRATIONS
         value: "true"
       - key: MIGRATION_MAX_ATTEMPTS
-        value: "10"
+        value: "30"
       - key: SEED_ADMIN_EMAIL
         sync: false
       - key: SEED_ADMIN_PASSWORD

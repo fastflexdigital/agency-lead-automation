@@ -74,7 +74,7 @@ Keep secrets in the hosting provider's secret manager. Do not commit `.env` file
 
 ## Migrations
 
-The backend entrypoint runs `alembic upgrade head` before starting Uvicorn. Set `RUN_MIGRATIONS=false` if migrations are managed by a separate deployment job. The entrypoint retries a failed migration up to `MIGRATION_MAX_ATTEMPTS` times (default 10) with a 5-second delay, which covers a database that is still provisioning at startup.
+The backend entrypoint runs `alembic upgrade head` before starting Uvicorn. Set `RUN_MIGRATIONS=false` if migrations are managed by a separate deployment job. The entrypoint retries a failed migration up to `MIGRATION_MAX_ATTEMPTS` times (default 10) with a 5-second delay, which covers a database that is still provisioning at startup. The Render Blueprint raises the budget to 30 attempts (about 2.5 minutes) because a newly created free PostgreSQL instance takes time to accept connections.
 
 Run migrations manually:
 
