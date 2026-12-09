@@ -8,6 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
 
 if TYPE_CHECKING:
+    from app.models.ai_reply import LeadAIReplySuggestion
     from app.models.ai_suggestion import LeadAISuggestion
     from app.models.follow_up import FollowUp
 
@@ -69,6 +70,11 @@ class Lead(Base):
         passive_deletes=True,
     )
     ai_suggestions: Mapped[list["LeadAISuggestion"]] = relationship(
+        back_populates="lead",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    ai_reply_suggestions: Mapped[list["LeadAIReplySuggestion"]] = relationship(
         back_populates="lead",
         cascade="all, delete-orphan",
         passive_deletes=True,

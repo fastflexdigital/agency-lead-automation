@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LeadDetails from "./LeadDetails";
+import { fetchAIReplySuggestions } from "../services/aiReplies";
 import {
   acceptAISuggestion,
   fetchAISuggestions,
@@ -25,6 +26,14 @@ vi.mock("../services/aiSuggestions", () => ({
   fetchAISuggestions: vi.fn(),
   generateAISuggestion: vi.fn(),
   rejectAISuggestion: vi.fn(),
+}));
+
+vi.mock("../services/aiReplies", () => ({
+  acceptAIReplySuggestion: vi.fn(),
+  fetchAIReplySuggestions: vi.fn(),
+  generateAIReplySuggestion: vi.fn(),
+  rejectAIReplySuggestion: vi.fn(),
+  updateAIReplySuggestion: vi.fn(),
 }));
 
 const lead = {
@@ -71,6 +80,7 @@ describe("LeadDetails AI suggestions", () => {
     vi.clearAllMocks();
     fetchLead.mockResolvedValue(lead);
     fetchAISuggestions.mockResolvedValue({ items: [] });
+    fetchAIReplySuggestions.mockResolvedValue({ items: [] });
     updateLead.mockResolvedValue(lead);
     deleteLead.mockResolvedValue(undefined);
   });

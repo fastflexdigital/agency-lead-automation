@@ -593,6 +593,20 @@ p {
   margin-top: 16px;
 }
 
+.ai-reply-note {
+  margin-bottom: 14px;
+  font-size: 0.85rem;
+}
+
+.ai-reply-editor {
+  margin-top: 18px;
+}
+
+.ai-reply-editor textarea {
+  resize: vertical;
+  min-height: 130px;
+}
+
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
