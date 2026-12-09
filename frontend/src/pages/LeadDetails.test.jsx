@@ -138,6 +138,70 @@ describe("LeadDetails AI suggestions", () => {
     ).toBeInTheDocument();
   });
 
+  it("navigates to and reviews a suggestion on an older page", async () => {
+    const firstPageSuggestion = makeSuggestion({
+      id: 11,
+      summary: "Newest page suggestion",
+    });
+    const olderSuggestion = makeSuggestion({
+      id: 1,
+      summary: "Oldest pending suggestion",
+      created_at: "2025-12-01T10:00:00Z",
+    });
+    fetchAISuggestions.mockImplementation((token, leadId, options = {}) => {
+      const page = options.page || 1;
+      return Promise.resolve({
+        items: page === 2 ? [olderSuggestion] : [firstPageSuggestion],
+        total: 11,
+        page,
+        page_size: 10,
+        pages: 2,
+      });
+    });
+    acceptAISuggestion.mockResolvedValue(
+      makeSuggestion({
+        id: 1,
+        summary: "Oldest pending suggestion",
+        review_status: "Accepted",
+        reviewed_at: "2026-01-03T10:00:00Z",
+      }),
+    );
+
+    renderLeadDetails();
+
+    expect(
+      await screen.findByText("Newest page suggestion"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+
+    const olderCard = await screen.findByTestId("ai-suggestion-1");
+    expect(
+      within(olderCard).getByText("Oldest pending suggestion"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Newest page suggestion"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    expect(fetchAISuggestions).toHaveBeenCalledWith("test-token", "1", {
+      page: 2,
+      pageSize: 10,
+    });
+
+    fireEvent.click(
+      within(olderCard).getByRole("button", {
+        name: "Accept AI suggestion 1",
+      }),
+    );
+
+    await waitFor(() => {
+      expect(olderCard).toHaveTextContent("Accepted");
+    });
+    expect(acceptAISuggestion).toHaveBeenCalledWith("test-token", 1);
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+  });
+
   it("only disables actions for the suggestion currently being reviewed", async () => {
     const older = makeSuggestion({ id: 1 });
     const newer = makeSuggestion({

@@ -265,6 +265,7 @@ Keep `GEMINI_API_KEY` in `.env`, never in source control. With `GEMINI_ENABLED=f
 - Provider errors return safe generic messages. API keys, prompts, raw provider responses, and raw exceptions are never logged or returned.
 - A database-backed lease prevents concurrent generation requests for the same lead. Stale leases expire automatically.
 - Accept/reject actions use atomic conditional updates and record the reviewing staff user. Repeated review actions return `409`.
+- Lead details paginate suggestion history 10 at a time, newest first, so older pending suggestions remain reviewable.
 - No automatic retries are performed.
 
 ### AI API

@@ -13,6 +13,7 @@ import {
 import { deleteLead, fetchLead, updateLead } from "../services/leads";
 
 const STATUSES = ["New", "Contacted", "Qualified", "Converted", "Lost"];
+const AI_SUGGESTIONS_PAGE_SIZE = 10;
 
 function formatDateTime(value) {
   if (!value) return "—";
@@ -41,6 +42,12 @@ export default function LeadDetails() {
   const [aiLoading, setAiLoading] = useState(true);
   const [aiError, setAiError] = useState("");
   const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiPage, setAiPage] = useState(1);
+  const [aiPagination, setAiPagination] = useState({
+    page: 1,
+    pages: 0,
+    total: 0,
+  });
   const [reviewingSuggestionIds, setReviewingSuggestionIds] = useState(
     () => new Set(),
   );
@@ -90,8 +97,19 @@ export default function LeadDetails() {
       setAiLoading(true);
       setAiError("");
       try {
-        const data = await fetchAISuggestions(token, id);
-        if (!cancelled) setSuggestions(data.items || []);
+        const data = await fetchAISuggestions(token, id, {
+          page: aiPage,
+          pageSize: AI_SUGGESTIONS_PAGE_SIZE,
+        });
+        if (!cancelled) {
+          const items = data.items || [];
+          setSuggestions(items);
+          setAiPagination({
+            page: data.page ?? aiPage,
+            pages: data.pages ?? (items.length > 0 ? 1 : 0),
+            total: data.total ?? items.length,
+          });
+        }
       } catch (err) {
         if (!cancelled) {
           setAiError(err.message || "Failed to load AI suggestions.");
@@ -105,7 +123,7 @@ export default function LeadDetails() {
     return () => {
       cancelled = true;
     };
-  }, [token, id]);
+  }, [token, id, aiPage]);
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -165,7 +183,24 @@ export default function LeadDetails() {
     setAiError("");
     try {
       const created = await generateAISuggestion(token, id);
-      setSuggestions((previous) => [created, ...previous]);
+      if (aiPage !== 1) {
+        setAiPage(1);
+      } else {
+        setSuggestions((previous) =>
+          [created, ...previous].slice(0, AI_SUGGESTIONS_PAGE_SIZE),
+        );
+        setAiPagination((previous) => {
+          const total = previous.total + 1;
+          return {
+            ...previous,
+            total,
+            pages: Math.max(
+              1,
+              Math.ceil(total / AI_SUGGESTIONS_PAGE_SIZE),
+            ),
+          };
+        });
+      }
     } catch (err) {
       setAiError(err.message || "Failed to generate AI suggestion.");
     } finally {
@@ -306,98 +341,129 @@ export default function LeadDetails() {
                   lead.
                 </p>
               ) : (
-                <div className="ai-suggestion-list">
-                  {suggestions.map((suggestion) => {
-                    const isReviewing = reviewingSuggestionIds.has(
-                      suggestion.id,
-                    );
-                    return (
-                      <div
-                        className="ai-suggestion"
-                        key={suggestion.id}
-                        data-testid={`ai-suggestion-${suggestion.id}`}
-                      >
-                        <div className="panel__head">
-                          <h3 className="ai-suggestion__title">
-                            {suggestion.category}
-                          </h3>
-                          <span
-                            className={reviewBadgeClass(
-                              suggestion.review_status,
-                            )}
-                          >
-                            {suggestion.review_status}
-                          </span>
-                        </div>
-                        <div className="detail-grid">
-                          <div className="detail-field">
-                            <span className="detail-field__label">Model</span>
-                            <span className="detail-field__value">
-                              {suggestion.model_name}
+                <>
+                  <div className="ai-suggestion-list">
+                    {suggestions.map((suggestion) => {
+                      const isReviewing = reviewingSuggestionIds.has(
+                        suggestion.id,
+                      );
+                      return (
+                        <div
+                          className="ai-suggestion"
+                          key={suggestion.id}
+                          data-testid={`ai-suggestion-${suggestion.id}`}
+                        >
+                          <div className="panel__head">
+                            <h3 className="ai-suggestion__title">
+                              {suggestion.category}
+                            </h3>
+                            <span
+                              className={reviewBadgeClass(
+                                suggestion.review_status,
+                              )}
+                            >
+                              {suggestion.review_status}
                             </span>
                           </div>
-                          <div className="detail-field">
-                            <span className="detail-field__label">
-                              Generated
-                            </span>
-                            <span className="detail-field__value">
-                              {formatDateTime(suggestion.created_at)}
-                            </span>
-                          </div>
-                          {suggestion.reviewed_at ? (
+                          <div className="detail-grid">
                             <div className="detail-field">
                               <span className="detail-field__label">
-                                Reviewed
+                                Model
                               </span>
                               <span className="detail-field__value">
-                                {formatDateTime(suggestion.reviewed_at)}
+                                {suggestion.model_name}
                               </span>
+                            </div>
+                            <div className="detail-field">
+                              <span className="detail-field__label">
+                                Generated
+                              </span>
+                              <span className="detail-field__value">
+                                {formatDateTime(suggestion.created_at)}
+                              </span>
+                            </div>
+                            {suggestion.reviewed_at ? (
+                              <div className="detail-field">
+                                <span className="detail-field__label">
+                                  Reviewed
+                                </span>
+                                <span className="detail-field__value">
+                                  {formatDateTime(suggestion.reviewed_at)}
+                                </span>
+                              </div>
+                            ) : null}
+                          </div>
+                          <span
+                            className="detail-field__label"
+                            style={{ display: "block", marginTop: 18 }}
+                          >
+                            Summary
+                          </span>
+                          <p className="detail-message">{suggestion.summary}</p>
+                          {suggestion.review_status === "Pending" ? (
+                            <div className="form-actions">
+                              <button
+                                type="button"
+                                className="btn btn-primary"
+                                aria-label={`Accept AI suggestion ${suggestion.id}`}
+                                onClick={() =>
+                                  handleReviewSuggestion(
+                                    suggestion.id,
+                                    "accept",
+                                  )
+                                }
+                                disabled={isReviewing}
+                              >
+                                {isReviewing ? "Saving…" : "Accept"}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-danger"
+                                aria-label={`Reject AI suggestion ${suggestion.id}`}
+                                onClick={() =>
+                                  handleReviewSuggestion(
+                                    suggestion.id,
+                                    "reject",
+                                  )
+                                }
+                                disabled={isReviewing}
+                              >
+                                {isReviewing ? "Saving…" : "Reject"}
+                              </button>
                             </div>
                           ) : null}
                         </div>
-                        <span
-                          className="detail-field__label"
-                          style={{ display: "block", marginTop: 18 }}
-                        >
-                          Summary
-                        </span>
-                        <p className="detail-message">{suggestion.summary}</p>
-                        {suggestion.review_status === "Pending" ? (
-                          <div className="form-actions">
-                            <button
-                              type="button"
-                              className="btn btn-primary"
-                              aria-label={`Accept AI suggestion ${suggestion.id}`}
-                              onClick={() =>
-                                handleReviewSuggestion(
-                                  suggestion.id,
-                                  "accept",
-                                )
-                              }
-                              disabled={isReviewing}
-                            >
-                              {isReviewing ? "Saving…" : "Accept"}
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-danger"
-                              aria-label={`Reject AI suggestion ${suggestion.id}`}
-                              onClick={() =>
-                                handleReviewSuggestion(
-                                  suggestion.id,
-                                  "reject",
-                                )
-                              }
-                              disabled={isReviewing}
-                            >
-                              {isReviewing ? "Saving…" : "Reject"}
-                            </button>
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                  {aiPagination.pages > 1 ? (
+                    <div className="ai-pagination">
+                      <button
+                        type="button"
+                        className="btn btn-small"
+                        onClick={() => setAiPage((previous) => previous - 1)}
+                        disabled={aiPage <= 1 || aiLoading}
+                        aria-label="Previous page"
+                      >
+                        Previous
+                      </button>
+                      <span className="muted">
+                        Page {aiPage} of {aiPagination.pages}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-small"
+                        onClick={() => setAiPage((previous) => previous + 1)}
+                        disabled={
+                          aiPage >= aiPagination.pages || aiLoading
+                        }
+                        aria-label="Next page"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  ) : null}
+                </>
               )}
             </div>
 
