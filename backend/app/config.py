@@ -1,6 +1,10 @@
 from typing import Optional
 
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_JWT_SECRET_KEY = "dev-only-change-me-please-use-a-real-secret"
+ALLOWED_ENVIRONMENTS = {"development", "test", "staging", "production"}
 
 
 class Settings(BaseSettings):
@@ -17,7 +21,7 @@ class Settings(BaseSettings):
     default_phone_region: str = "US"
     duplicate_window_days: int = 14
 
-    jwt_secret_key: str = "dev-only-change-me-please-use-a-real-secret"
+    jwt_secret_key: str = DEFAULT_JWT_SECRET_KEY
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
 
@@ -53,6 +57,48 @@ class Settings(BaseSettings):
     gemini_timeout_seconds: float = 15.0
     gemini_max_output_tokens: int = 256
     gemini_generation_lock_seconds: int = 30
+
+    @field_validator("environment")
+    @classmethod
+    def normalize_environment(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in ALLOWED_ENVIRONMENTS:
+            allowed = ", ".join(sorted(ALLOWED_ENVIRONMENTS))
+            raise ValueError(f"ENVIRONMENT must be one of: {allowed}")
+        return normalized
+
+    @model_validator(mode="after")
+    def validate_deployment_settings(self) -> "Settings":
+        if self.gemini_enabled and not (self.gemini_api_key or "").strip():
+            raise ValueError(
+                "GEMINI_API_KEY is required when GEMINI_ENABLED=true"
+            )
+
+        if self.environment == "production":
+            if not self.database_url:
+                raise ValueError("DATABASE_URL is required in production")
+            if self.database_url.lower().startswith("sqlite"):
+                raise ValueError(
+                    "SQLite is not supported in production; use PostgreSQL"
+                )
+            if (
+                self.jwt_secret_key == DEFAULT_JWT_SECRET_KEY
+                or len(self.jwt_secret_key) < 32
+            ):
+                raise ValueError(
+                    "JWT_SECRET_KEY must be a non-default value of at least "
+                    "32 characters in production"
+                )
+            if not self.cors_origin_list:
+                raise ValueError(
+                    "CORS_ORIGINS must contain at least one origin in production"
+                )
+            if "*" in self.cors_origin_list:
+                raise ValueError(
+                    "Wildcard CORS origins are not allowed in production"
+                )
+
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

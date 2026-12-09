@@ -73,8 +73,8 @@ FastAPI will remain the source of truth for lead records. Automation workflows w
 | M3 | Authentication and lead management | Complete |
 | M4 | Agency dashboard | Complete |
 | M5 | Notifications and follow-up automation | Complete |
-| M6 | AI-assisted lead features | In progress |
-| M7 | Deployment, testing and documentation | Planned |
+| M6 | AI-assisted lead features | Complete |
+| M7 | Deployment, testing and documentation | In progress |
 
 See the repository's GitHub Milestones and Issues for implementation tasks.
 
@@ -86,7 +86,7 @@ See the repository's GitHub Milestones and Issues for implementation tasks.
 cd backend
 python -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 copy .env.example .env
 alembic upgrade head
 python create_admin.py --email admin@example.com --password "ChangeMe123!" --name "Admin" --role Admin
@@ -105,6 +105,32 @@ npm run dev
 ```
 
 The dashboard runs at http://localhost:5173. The backend allows this origin via `CORS_ORIGINS`. Run frontend tests with `npm test`.
+
+### Docker Compose
+
+The full stack can run with PostgreSQL, the FastAPI backend, and an nginx-served frontend:
+
+```powershell
+Copy-Item .env.example .env
+# Edit .env and replace POSTGRES_PASSWORD and JWT_SECRET_KEY.
+docker compose up --build -d
+docker compose exec backend python create_admin.py --email admin@example.com --password "ChangeMe123!" --name "Admin" --role Admin
+```
+
+Open http://localhost:8080. The backend applies migrations on startup, exposes `/api/health` for liveness and `/api/ready` for readiness, and the frontend proxies API and docs requests through nginx. See [docs/deployment.md](docs/deployment.md) for production configuration, health checks, migrations, and hosting notes.
+
+## Testing and CI
+
+```powershell
+cd backend
+.venv\Scripts\python.exe -m pytest --cov=app --cov-report=term-missing --cov-fail-under=85
+
+cd ..\frontend
+npm run test:coverage
+npm run build
+```
+
+The backend suite must stay at or above 85% coverage. Frontend coverage thresholds are 80% statements/lines/functions and 65% branches. GitHub Actions runs migrations, backend and frontend tests, the frontend build, and Docker image builds.
 
 ## Frontend Decisions
 

@@ -1,6 +1,6 @@
 ﻿from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
@@ -64,10 +64,23 @@ def root() -> dict:
     }
 
 
-@app.get("/api/health")
+@app.get("/api/health", tags=["Health"])
 def health() -> dict:
     return {
         "status": "ok",
         "environment": settings.environment,
         "database": database_status(),
+    }
+
+
+@app.get("/api/ready", tags=["Health"])
+def readiness(response: Response) -> dict:
+    db_status = database_status()
+    is_ready = db_status == "ok"
+    if not is_ready:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    return {
+        "status": "ready" if is_ready else "not_ready",
+        "environment": settings.environment,
+        "database": db_status,
     }

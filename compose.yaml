@@ -1,0 +1,76 @@
+name: fastflex-leadflow
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-fastflex}
+      POSTGRES_USER: ${POSTGRES_USER:-fastflex}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-fastflex}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@db:5432/${POSTGRES_DB:-fastflex}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY must be set}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      DEFAULT_PHONE_REGION: ${DEFAULT_PHONE_REGION:-US}
+      DUPLICATE_WINDOW_DAYS: ${DUPLICATE_WINDOW_DAYS:-14}
+      DISPATCH_ENABLED: ${DISPATCH_ENABLED:-true}
+      DISPATCH_INTERVAL_SECONDS: ${DISPATCH_INTERVAL_SECONDS:-30}
+      DISPATCH_BATCH_SIZE: ${DISPATCH_BATCH_SIZE:-20}
+      AUTO_FOLLOW_UP_DELAY_HOURS: ${AUTO_FOLLOW_UP_DELAY_HOURS:-0}
+      N8N_WEBHOOK_URL: ${N8N_WEBHOOK_URL:-}
+      N8N_WEBHOOK_TIMEOUT_SECONDS: ${N8N_WEBHOOK_TIMEOUT_SECONDS:-10}
+      N8N_CALLBACK_SECRET: ${N8N_CALLBACK_SECRET:-}
+      N8N_CALLBACK_TOLERANCE_SECONDS: ${N8N_CALLBACK_TOLERANCE_SECONDS:-300}
+      N8N_CALLBACK_MAX_BODY_BYTES: ${N8N_CALLBACK_MAX_BODY_BYTES:-65536}
+      FOLLOW_UP_MAX_ATTEMPTS: ${FOLLOW_UP_MAX_ATTEMPTS:-3}
+      FOLLOW_UP_MAX_DELIVERY_GENERATIONS: ${FOLLOW_UP_MAX_DELIVERY_GENERATIONS:-3}
+      FOLLOW_UP_RETRY_BASE_SECONDS: ${FOLLOW_UP_RETRY_BASE_SECONDS:-60}
+      FOLLOW_UP_RETRY_MAX_SECONDS: ${FOLLOW_UP_RETRY_MAX_SECONDS:-3600}
+      FOLLOW_UP_PROCESSING_TIMEOUT_MINUTES: ${FOLLOW_UP_PROCESSING_TIMEOUT_MINUTES:-30}
+      DELIVERY_MAX_ATTEMPTS: ${DELIVERY_MAX_ATTEMPTS:-3}
+      DELIVERY_RETRY_BASE_SECONDS: ${DELIVERY_RETRY_BASE_SECONDS:-60}
+      DELIVERY_RETRY_MAX_SECONDS: ${DELIVERY_RETRY_MAX_SECONDS:-3600}
+      DELIVERY_PROCESSING_TIMEOUT_SECONDS: ${DELIVERY_PROCESSING_TIMEOUT_SECONDS:-300}
+      GEMINI_ENABLED: ${GEMINI_ENABLED:-false}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_API_BASE_URL: ${GEMINI_API_BASE_URL:-https://generativelanguage.googleapis.com/v1beta}
+      GEMINI_TIMEOUT_SECONDS: ${GEMINI_TIMEOUT_SECONDS:-15}
+      GEMINI_MAX_OUTPUT_TOKENS: ${GEMINI_MAX_OUTPUT_TOKENS:-256}
+      GEMINI_GENERATION_LOCK_SECONDS: ${GEMINI_GENERATION_LOCK_SECONDS:-30}
+      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
