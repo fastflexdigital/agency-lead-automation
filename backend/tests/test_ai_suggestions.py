@@ -364,6 +364,51 @@ def test_list_suggestions_newest_first(
     ]
 
 
+def test_list_suggestions_paginates_newest_first(
+    client: TestClient,
+    db_session: Session,
+    auth_headers: dict[str, str],
+) -> None:
+    lead = _create_lead(db_session)
+    newest = utcnow()
+    for index in range(11):
+        _create_suggestion(
+            db_session,
+            lead.id,
+            summary=f"Suggestion {index}",
+            created_at=newest - timedelta(minutes=index),
+        )
+
+    first_response = client.get(
+        f"/api/leads/{lead.id}/ai-suggestions?page=1&page_size=10",
+        headers=auth_headers,
+    )
+    second_response = client.get(
+        f"/api/leads/{lead.id}/ai-suggestions?page=2&page_size=10",
+        headers=auth_headers,
+    )
+
+    assert first_response.status_code == 200
+    assert second_response.status_code == 200
+
+    first_page = first_response.json()
+    second_page = second_response.json()
+    assert first_page["total"] == 11
+    assert first_page["pages"] == 2
+    assert first_page["page"] == 1
+    assert first_page["page_size"] == 10
+    assert second_page["total"] == 11
+    assert second_page["pages"] == 2
+    assert second_page["page"] == 2
+    assert second_page["page_size"] == 10
+    assert len(first_page["items"]) == 10
+    assert len(second_page["items"]) == 1
+    assert [item["summary"] for item in first_page["items"]] == [
+        f"Suggestion {index}" for index in range(10)
+    ]
+    assert second_page["items"][0]["summary"] == "Suggestion 10"
+
+
 def test_list_suggestions_lead_not_found(
     client: TestClient,
     auth_headers: dict[str, str],
