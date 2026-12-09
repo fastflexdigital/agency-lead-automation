@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import AISuggestedReplyPanel from "../components/AISuggestedReplyPanel";
 import AppLayout from "../components/AppLayout";
 import Header from "../components/Header";
 import StatusBadge from "../components/StatusBadge";
@@ -466,6 +467,8 @@ export default function LeadDetails() {
                 </>
               )}
             </div>
+
+            <AISuggestedReplyPanel token={token} leadId={id} />
 
             <form className="panel" onSubmit={handleSubmit}>
               <div className="panel__head">

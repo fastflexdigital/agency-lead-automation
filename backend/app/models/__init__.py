@@ -1,3 +1,4 @@
+from app.models.ai_reply import LeadAIReplySuggestion
 from app.models.ai_suggestion import (
     AISuggestionReviewStatus,
     LeadAIGenerationLock,
@@ -28,6 +29,7 @@ __all__ = [
     "InboundEventStatus",
     "Lead",
     "LeadAIGenerationLock",
+    "LeadAIReplySuggestion",
     "LeadAISuggestion",
     "LeadCategory",
     "LeadStatus",

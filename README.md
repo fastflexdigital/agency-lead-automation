@@ -23,7 +23,7 @@ LeadFlow aims to provide a central application for capturing, organizing, and tr
 - Staff authentication
 - Agency dashboard and lead statistics
 - Automated notifications and follow-up workflows
-- Optional AI-assisted lead categorization and summaries
+- Optional AI-assisted lead categorization, summaries and suggested replies
 
 ## Proposed Technology Stack
 
@@ -278,6 +278,22 @@ Keep `GEMINI_API_KEY` in `.env`, never in source control. With `GEMINI_ENABLED=f
 | `POST` | `/api/ai-suggestions/{id}/reject` | Reject a pending suggestion |
 
 All AI endpoints require staff authentication.
+
+### Suggested replies
+
+Staff can trigger optional Gemini draft replies from the lead detail page. Generated drafts are stored with the original model output and an editable draft. Staff can save edits, accept, or reject a draft. Nothing is sent automatically: acceptance only records the review decision, and no outbound message is created. Accepting or rejecting a draft does not change canonical lead fields.
+
+Suggested replies use the same safety controls as categorization: only redacted company, source, message, and lead status are sent to Gemini; the content is treated as untrusted; provider failures and invalid output return safe generic errors; and keys, prompts, PII, and raw provider responses are never logged or returned.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/leads/{lead_id}/ai-reply-suggestions` | Generate and store a draft reply |
+| `GET` | `/api/leads/{lead_id}/ai-reply-suggestions` | List stored reply suggestions |
+| `PATCH` | `/api/ai-reply-suggestions/{id}` | Edit a pending reply draft |
+| `POST` | `/api/ai-reply-suggestions/{id}/accept` | Accept a pending reply, optionally with edited text |
+| `POST` | `/api/ai-reply-suggestions/{id}/reject` | Reject a pending reply |
+
+All suggested-reply endpoints require staff authentication.
 
 ## Project Principles
 

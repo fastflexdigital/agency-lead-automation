@@ -164,7 +164,7 @@ def _build_request_body(lead: Lead) -> dict[str, Any]:
     }
 
 
-def _extract_text(payload: object) -> str:
+def extract_text(payload: object) -> str:
     try:
         candidates = payload["candidates"]  # type: ignore[index]
         parts = candidates[0]["content"]["parts"]  # type: ignore[index]
@@ -235,7 +235,7 @@ def categorize_lead(lead: Lead) -> CategorizationResult:
         raise AIInvalidResponse from None
 
     try:
-        suggestion = _parse_suggestion(_extract_text(payload))
+        suggestion = _parse_suggestion(extract_text(payload))
     except AIInvalidResponse:
         logger.warning("gemini_categorization_invalid_response")
         raise
