@@ -2,14 +2,13 @@ services:
   - type: web
     name: fastflex-leadflow-api
     runtime: docker
-    plan: 0.5c-512mb
+    plan: free
     region: ohio
     rootDir: backend
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /api/ready
     autoDeployTrigger: checksPass
-    preDeployCommand: alembic upgrade head
     envVars:
       - key: ENVIRONMENT
         value: production
@@ -30,7 +29,17 @@ services:
           type: web
           envVarKey: RENDER_EXTERNAL_URL
       - key: RUN_MIGRATIONS
-        value: "false"
+        value: "true"
+      - key: MIGRATION_MAX_ATTEMPTS
+        value: "10"
+      - key: SEED_ADMIN_EMAIL
+        sync: false
+      - key: SEED_ADMIN_PASSWORD
+        sync: false
+      - key: SEED_ADMIN_NAME
+        value: FastFlex Admin
+      - key: SEED_ADMIN_ROLE
+        value: Admin
       - key: GEMINI_ENABLED
         value: "true"
       - key: GEMINI_API_KEY
@@ -70,9 +79,7 @@ databases:
   - name: fastflex-leadflow-db
     databaseName: fastflex
     user: fastflex
-    plan: 0.1c-256mb
+    plan: free
     region: ohio
     postgresMajorVersion: "17"
-    diskSizeGB: 1
-    storageAutoscalingEnabled: false
     ipAllowList: []
