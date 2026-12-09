@@ -67,6 +67,18 @@ class Settings(BaseSettings):
             raise ValueError(f"ENVIRONMENT must be one of: {allowed}")
         return normalized
 
+    @field_validator("database_url")
+    @classmethod
+    def normalize_database_url(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return value
+        normalized = value.strip()
+        if normalized.startswith("postgres://"):
+            return "postgresql+psycopg://" + normalized[len("postgres://") :]
+        if normalized.startswith("postgresql://"):
+            return "postgresql+psycopg://" + normalized[len("postgresql://") :]
+        return normalized
+
     @model_validator(mode="after")
     def validate_deployment_settings(self) -> "Settings":
         if self.gemini_enabled and not (self.gemini_api_key or "").strip():

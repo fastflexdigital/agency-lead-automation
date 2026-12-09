@@ -33,6 +33,21 @@ def test_environment_is_normalized() -> None:
     assert settings.environment == "production"
 
 
+@pytest.mark.parametrize(
+    "database_url",
+    [
+        "postgres://user:password@db:5432/fastflex",
+        "postgresql://user:password@db:5432/fastflex",
+    ],
+)
+def test_postgres_database_url_uses_psycopg_driver(database_url: str) -> None:
+    settings = make_settings(database_url=database_url)
+
+    assert settings.database_url == (
+        "postgresql+psycopg://user:password@db:5432/fastflex"
+    )
+
+
 def test_unknown_environment_is_rejected() -> None:
     with pytest.raises(ValidationError, match="ENVIRONMENT"):
         make_settings(environment="preview")
