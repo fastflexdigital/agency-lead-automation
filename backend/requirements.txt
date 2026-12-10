@@ -7,6 +7,7 @@ python-dotenv
 python-multipart
 email-validator
 phonenumbers
+httpx
 pwdlib[argon2]
 PyJWT
 psycopg[binary]
