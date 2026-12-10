@@ -35,8 +35,11 @@ def _disable_n8n_webhook(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "dispatch_enabled", False)
     monkeypatch.setattr(settings, "n8n_callback_secret", None)
     monkeypatch.setattr(settings, "public_base_url", "http://testserver")
+    monkeypatch.setattr(settings, "ai_enabled", False)
     monkeypatch.setattr(settings, "gemini_enabled", False)
+    monkeypatch.setattr(settings, "ai_provider", "gemini")
     monkeypatch.setattr(settings, "gemini_api_key", None)
+    monkeypatch.setattr(settings, "openai_api_key", None)
     monkeypatch.setattr(
         settings,
         "gemini_api_base_url",

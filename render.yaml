@@ -40,12 +40,18 @@ services:
         value: FastFlex Admin
       - key: SEED_ADMIN_ROLE
         value: Admin
-      - key: GEMINI_ENABLED
+      - key: AI_ENABLED
         value: "true"
-      - key: GEMINI_API_KEY
+      - key: AI_PROVIDER
+        value: openai
+      - key: OPENAI_API_KEY
         sync: false
-      - key: GEMINI_MODEL
-        value: gemini-2.5-flash
+      - key: OPENAI_MODEL
+        value: minimaxai/minimax-m3.1-flash
+      - key: OPENAI_API_BASE_URL
+        value: https://integrate.api.nvidia.com/v1
+      - key: OPENAI_JSON_MODE
+        value: "true"
 
   - type: web
     name: fastflex-leadflow-web

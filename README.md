@@ -262,11 +262,15 @@ All follow-up endpoints except the signed n8n callback require staff authenticat
 
 ## AI-Assisted Lead Categorization (M6)
 
-Gemini categorization is optional and disabled by default. It is triggered explicitly by staff from the lead detail page; creating or opening a lead never calls Gemini automatically. Suggestions are stored separately from canonical lead data and never overwrite lead fields.
+AI categorization is optional and disabled by default. It supports two interchangeable providers selected with `AI_PROVIDER`: Google Gemini (`gemini`) and any OpenAI-compatible chat-completions API such as NVIDIA NIM (`openai`). It is triggered explicitly by staff from the lead detail page; creating or opening a lead never calls the provider automatically. Suggestions are stored separately from canonical lead data and never overwrite lead fields.
 
 ### Configuration
 
 ```text
+AI_ENABLED=false
+AI_PROVIDER=gemini
+
+# AI_PROVIDER=gemini
 GEMINI_ENABLED=false
 GEMINI_API_KEY=
 GEMINI_MODEL=gemini-2.5-flash
@@ -274,9 +278,17 @@ GEMINI_API_BASE_URL=https://generativelanguage.googleapis.com/v1beta
 GEMINI_TIMEOUT_SECONDS=15
 GEMINI_MAX_OUTPUT_TOKENS=256
 GEMINI_GENERATION_LOCK_SECONDS=30
+
+# AI_PROVIDER=openai (OpenAI-compatible, e.g. NVIDIA NIM)
+OPENAI_API_KEY=
+OPENAI_MODEL=minimaxai/minimax-m3.1-flash
+OPENAI_API_BASE_URL=https://integrate.api.nvidia.com/v1
+OPENAI_TIMEOUT_SECONDS=30
+OPENAI_MAX_OUTPUT_TOKENS=256
+OPENAI_JSON_MODE=true
 ```
 
-Keep `GEMINI_API_KEY` in `.env`, never in source control. With `GEMINI_ENABLED=false` or no key, generation returns `503`; listing and reviewing stored suggestions continue to work. Tests mock Gemini and do not require a real key.
+Keep provider keys in `.env`, never in source control. Set `AI_ENABLED=true` (or the legacy `GEMINI_ENABLED=true`) to turn AI on. With AI disabled or no key, generation returns `503`; listing and reviewing stored suggestions continue to work. Tests mock the provider and do not require a real key.
 
 ### Allowed categories
 

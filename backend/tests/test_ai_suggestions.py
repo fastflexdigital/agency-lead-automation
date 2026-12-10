@@ -48,6 +48,7 @@ class FakeResponse:
 
 def _enable_gemini(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "gemini_enabled", True)
+    monkeypatch.setattr(settings, "ai_provider", "gemini")
     monkeypatch.setattr(settings, "gemini_api_key", API_KEY)
     monkeypatch.setattr(settings, "gemini_model", "test-model")
     monkeypatch.setattr(settings, "gemini_timeout_seconds", 5.0)

@@ -51,9 +51,14 @@ Optional integrations:
 | `N8N_WEBHOOK_URL` | n8n webhook that receives lead and follow-up events. |
 | `N8N_CALLBACK_SECRET` | Secret used to sign and verify follow-up callback URLs. |
 | `DISPATCH_ENABLED` | Enables the in-process outbox dispatcher. Defaults to `true`. |
-| `GEMINI_ENABLED` | Enables optional AI categorization and reply generation. |
-| `GEMINI_API_KEY` | Required when Gemini is enabled. |
+| `AI_ENABLED` | Enables optional AI categorization and reply generation. |
+| `AI_PROVIDER` | `gemini` or `openai` (OpenAI-compatible, e.g. NVIDIA NIM). Defaults to `gemini`. |
+| `GEMINI_ENABLED` | Legacy enable flag, equivalent to `AI_ENABLED` for the Gemini provider. |
+| `GEMINI_API_KEY` | Required when `AI_PROVIDER=gemini` and AI is enabled. |
 | `GEMINI_MODEL` | Gemini model name. Defaults to `gemini-2.5-flash`. |
+| `OPENAI_API_KEY` | Required when `AI_PROVIDER=openai` and AI is enabled. |
+| `OPENAI_MODEL` | OpenAI-compatible model name, e.g. `minimaxai/minimax-m3.1-flash`. |
+| `OPENAI_API_BASE_URL` | OpenAI-compatible base URL. Defaults to `https://integrate.api.nvidia.com/v1`. |
 | `SEED_ADMIN_EMAIL` | Optional admin email seeded by the container entrypoint on startup. |
 | `SEED_ADMIN_PASSWORD` | Optional admin password used by the startup seed. |
 | `SEED_ADMIN_NAME` | Optional display name for the seeded admin. |
@@ -68,7 +73,7 @@ Production startup fails fast when:
 - `DATABASE_URL` is missing or uses SQLite.
 - `JWT_SECRET_KEY` is the development default or shorter than 32 characters.
 - `CORS_ORIGINS` is empty or contains a wildcard.
-- `GEMINI_ENABLED=true` without `GEMINI_API_KEY`.
+- `AI_ENABLED=true` without the matching provider key (`GEMINI_API_KEY` for `AI_PROVIDER=gemini`, `OPENAI_API_KEY` for `AI_PROVIDER=openai`; legacy `GEMINI_ENABLED=true` also counts as enabled).
 
 Keep secrets in the hosting provider's secret manager. Do not commit `.env` files.
 
@@ -130,9 +135,12 @@ The region and database name/user cannot be changed after creation. Confirm the 
 | `SEED_ADMIN_PASSWORD` | Render secret prompt | Admin login password. Leave empty to skip seeding. |
 | `SEED_ADMIN_NAME` | Blueprint value | Display name for the seeded admin. |
 | `SEED_ADMIN_ROLE` | Blueprint value | Role for the seeded admin. |
-| `GEMINI_ENABLED` | Blueprint value | Set to `true` for the AI demo. |
-| `GEMINI_API_KEY` | Render secret prompt | Required before the backend can start. |
-| `GEMINI_MODEL` | Blueprint value | Defaults to `gemini-2.5-flash`. |
+| `AI_ENABLED` | Blueprint value | Set to `true` for the AI demo. |
+| `AI_PROVIDER` | Blueprint value | `openai` for the NVIDIA NIM deployment. |
+| `OPENAI_API_KEY` | Render secret prompt | Required before the backend can start when AI is enabled. |
+| `OPENAI_MODEL` | Blueprint value | `minimaxai/minimax-m3.1-flash`. |
+| `OPENAI_API_BASE_URL` | Blueprint value | `https://integrate.api.nvidia.com/v1`. |
+| `OPENAI_JSON_MODE` | Blueprint value | `true` requests JSON output; set `false` if the model rejects `response_format`. |
 | `VITE_API_BASE_URL` | Backend `RENDER_EXTERNAL_URL` | Baked into the static build. Rebuild the static site after changing it. |
 
 The entrypoint seeds the admin user on every start using `create_admin.py --if-missing`, so restarts and spin-downs never fail on an existing account and never overwrite a changed password.
@@ -144,10 +152,10 @@ The database uses an empty external IP allow list, so it accepts only private co
 ### Render deployment order
 
 1. Review `render.yaml`, the service names, region, plans, and the free-tier limits above.
-2. Create the Blueprint from the repository's `main` branch and supply `GEMINI_API_KEY`, `SEED_ADMIN_EMAIL`, and `SEED_ADMIN_PASSWORD`.
+2. Create the Blueprint from the repository's `main` branch and supply `OPENAI_API_KEY`, `SEED_ADMIN_EMAIL`, and `SEED_ADMIN_PASSWORD`.
 3. Wait for the database, backend startup migrations, health check, and static build to complete.
 4. Verify `/api/health`, `/api/ready`, login, lead capture, dashboard, AI categorization, suggested replies, notifications, and logs.
-5. Test the Gemini integration immediately after deployment. If requests fail with a region or location error, investigate before completing the release checks.
+5. Test the AI provider integration immediately after deployment. If requests fail with a region, model, or `response_format` error, investigate before completing the release checks (set `OPENAI_JSON_MODE=false` if the model rejects JSON mode).
 
 Public registration is not implemented. Production verification uses login with the seeded admin account.
 

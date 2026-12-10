@@ -88,6 +88,48 @@ def test_gemini_requires_api_key_when_enabled() -> None:
         make_settings(gemini_enabled=True, gemini_api_key=None)
 
 
+def test_openai_requires_api_key_when_enabled() -> None:
+    with pytest.raises(ValidationError, match="OPENAI_API_KEY"):
+        make_settings(
+            gemini_enabled=True,
+            ai_provider="openai",
+            openai_api_key=None,
+        )
+
+
+def test_openai_provider_accepts_key_when_enabled() -> None:
+    settings = make_settings(
+        gemini_enabled=True,
+        ai_provider="OPENAI",
+        openai_api_key="nvapi-test",
+        openai_model="minimaxai/minimax-m3.1-flash",
+    )
+
+    assert settings.ai_provider == "openai"
+    assert settings.ai_api_key == "nvapi-test"
+    assert settings.ai_model == "minimaxai/minimax-m3.1-flash"
+
+
+def test_gemini_provider_resolves_ai_helpers() -> None:
+    settings = make_settings(
+        gemini_enabled=True,
+        gemini_api_key="gem-key",
+        gemini_model="gemini-test",
+        gemini_timeout_seconds=9.0,
+        gemini_max_output_tokens=111,
+    )
+
+    assert settings.ai_api_key == "gem-key"
+    assert settings.ai_model == "gemini-test"
+    assert settings.ai_timeout_seconds == 9.0
+    assert settings.ai_max_output_tokens == 111
+
+
+def test_unknown_ai_provider_is_rejected() -> None:
+    with pytest.raises(ValidationError, match="AI_PROVIDER"):
+        make_settings(ai_provider="anthropic")
+
+
 def test_valid_production_settings_are_accepted() -> None:
     settings = make_settings()
 

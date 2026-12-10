@@ -15,6 +15,7 @@ from app.services.ai_categorization import (
 )
 
 GEMINI_URL = "https://gemini.test/v1beta/models/test-model:generateContent"
+OPENAI_URL = "https://openai.test/v1/chat/completions"
 API_KEY = "test-secret-key"
 
 
@@ -24,15 +25,17 @@ class FakeResponse:
         status_code: int = 200,
         payload=None,
         json_error: bool = False,
+        url: str = GEMINI_URL,
     ) -> None:
         self.status_code = status_code
         self.payload = payload
         self.json_error = json_error
+        self.url = url
 
     def raise_for_status(self) -> None:
         if self.status_code < 400:
             return
-        request = httpx.Request("POST", GEMINI_URL)
+        request = httpx.Request("POST", self.url)
         response = httpx.Response(
             self.status_code,
             request=request,
@@ -66,9 +69,29 @@ def _lead(**overrides) -> Lead:
 
 def _enable_gemini(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "gemini_enabled", True)
+    monkeypatch.setattr(settings, "ai_provider", "gemini")
     monkeypatch.setattr(settings, "gemini_api_key", API_KEY)
     monkeypatch.setattr(settings, "gemini_model", "test-model")
     monkeypatch.setattr(settings, "gemini_timeout_seconds", 5.0)
+
+
+def _enable_openai(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "gemini_enabled", True)
+    monkeypatch.setattr(settings, "ai_provider", "openai")
+    monkeypatch.setattr(settings, "openai_api_key", API_KEY)
+    monkeypatch.setattr(settings, "openai_model", "minimaxai/minimax-m3.1-flash")
+    monkeypatch.setattr(
+        settings, "openai_api_base_url", "https://openai.test/v1"
+    )
+    monkeypatch.setattr(settings, "openai_timeout_seconds", 7.0)
+
+
+def _openai_payload(
+    category: str = "Web Design",
+    summary: str = "The lead needs a new marketing website.",
+) -> dict:
+    text = json.dumps({"category": category, "summary": summary})
+    return {"choices": [{"message": {"role": "assistant", "content": text}}]}
 
 
 def _gemini_payload(
@@ -284,6 +307,89 @@ def test_missing_candidates_is_invalid(
 ) -> None:
     _enable_gemini(monkeypatch)
     _record_post(monkeypatch, FakeResponse(payload={"candidates": []}))
+
+    with pytest.raises(AIInvalidResponse):
+        categorize_lead(_lead())
+
+
+def test_openai_provider_builds_chat_completion_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _enable_openai(monkeypatch)
+    calls = _record_post(
+        monkeypatch,
+        FakeResponse(payload=_openai_payload(), url=OPENAI_URL),
+    )
+
+    result = categorize_lead(_lead())
+
+    assert result.category == LeadCategory.WEB_DESIGN
+    assert result.model_name == "minimaxai/minimax-m3.1-flash"
+    assert calls[0]["url"] == OPENAI_URL
+    assert calls[0]["headers"]["Authorization"] == f"Bearer {API_KEY}"
+    assert calls[0]["timeout"] == 7.0
+    body = calls[0]["json"]
+    assert body["model"] == "minimaxai/minimax-m3.1-flash"
+    assert body["response_format"] == {"type": "json_object"}
+    assert body["messages"][0]["role"] == "system"
+    assert body["messages"][1]["role"] == "user"
+    assert "UNTRUSTED LEAD DATA" in body["messages"][1]["content"]
+
+
+def test_openai_provider_redacts_pii(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _enable_openai(monkeypatch)
+    calls = _record_post(
+        monkeypatch,
+        FakeResponse(payload=_openai_payload(), url=OPENAI_URL),
+    )
+    lead = _lead(
+        company="Jane Doe Consulting, jane@example.com",
+        message="Call Jane Doe at +1 202-555-0123 or jane@example.com.",
+    )
+
+    categorize_lead(lead)
+
+    request_text = json.dumps(calls[0]["json"])
+    assert "Jane Doe" not in request_text
+    assert "jane@example.com" not in request_text
+    assert "202-555-0123" not in request_text
+    assert "[NAME_REDACTED]" in request_text
+
+
+def test_openai_provider_strips_code_fences(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _enable_openai(monkeypatch)
+    fenced = "```json\n" + json.dumps(
+        {"category": "SEO", "summary": "Needs SEO help."}
+    ) + "\n```"
+    _record_post(
+        monkeypatch,
+        FakeResponse(
+            payload={"choices": [{"message": {"content": fenced}}]},
+            url=OPENAI_URL,
+        ),
+    )
+
+    result = categorize_lead(_lead())
+
+    assert result.category == LeadCategory.SEO
+    assert result.summary == "Needs SEO help."
+
+
+def test_openai_provider_missing_content_is_invalid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _enable_openai(monkeypatch)
+    _record_post(
+        monkeypatch,
+        FakeResponse(
+            payload={"choices": [{"message": {"content": "  "}}]},
+            url=OPENAI_URL,
+        ),
+    )
 
     with pytest.raises(AIInvalidResponse):
         categorize_lead(_lead())

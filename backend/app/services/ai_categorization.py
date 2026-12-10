@@ -124,7 +124,7 @@ def _response_schema() -> dict[str, Any]:
     }
 
 
-def _build_request_body(lead: Lead) -> dict[str, Any]:
+def build_prompt_content(lead: Lead, *, include_status: bool = False) -> dict[str, Any]:
     content = {
         "company": redact_pii(
             lead.company,
@@ -142,29 +142,88 @@ def _build_request_body(lead: Lead) -> dict[str, Any]:
             lead_phone=lead.phone,
         ),
     }
-    return {
-        "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
+    if include_status:
+        content["status"] = lead.status.value
+    return content
+
+
+def _untrusted_user_text(content: dict[str, Any]) -> str:
+    return "UNTRUSTED LEAD DATA:\n" + json.dumps(
+        content, ensure_ascii=False
+    )
+
+
+def build_request(
+    content: dict[str, Any],
+    system_instruction: str,
+    response_schema: dict[str, Any],
+    temperature: float,
+) -> tuple[str, dict[str, str], dict[str, Any]]:
+    user_text = _untrusted_user_text(content)
+    if settings.ai_provider == "openai":
+        url = (
+            f"{settings.openai_api_base_url.rstrip('/')}"
+            "/chat/completions"
+        )
+        headers = {
+            "Authorization": f"Bearer {(settings.ai_api_key or '').strip()}"
+        }
+        body: dict[str, Any] = {
+            "model": settings.ai_model.strip(),
+            "messages": [
+                {"role": "system", "content": system_instruction},
+                {"role": "user", "content": user_text},
+            ],
+            "temperature": temperature,
+            "max_tokens": settings.ai_max_output_tokens,
+        }
+        if settings.openai_json_mode:
+            body["response_format"] = {"type": "json_object"}
+        return url, headers, body
+
+    url = (
+        f"{settings.gemini_api_base_url.rstrip('/')}"
+        f"/models/{settings.ai_model.strip()}:generateContent"
+    )
+    headers = {"x-goog-api-key": (settings.ai_api_key or "").strip()}
+    body = {
+        "systemInstruction": {"parts": [{"text": system_instruction}]},
         "contents": [
             {
                 "role": "user",
-                "parts": [
-                    {
-                        "text": "UNTRUSTED LEAD DATA:\n"
-                        + json.dumps(content, ensure_ascii=False)
-                    }
-                ],
+                "parts": [{"text": user_text}],
             }
         ],
         "generationConfig": {
-            "temperature": 0.1,
-            "maxOutputTokens": settings.gemini_max_output_tokens,
+            "temperature": temperature,
+            "maxOutputTokens": settings.ai_max_output_tokens,
             "responseMimeType": "application/json",
-            "responseSchema": _response_schema(),
+            "responseSchema": response_schema,
         },
     }
+    return url, headers, body
+
+
+def strip_code_fences(text: str) -> str:
+    stripped = text.strip()
+    if stripped.startswith("```"):
+        stripped = stripped.split("\n", 1)[1] if "\n" in stripped else ""
+        if stripped.endswith("```"):
+            stripped = stripped[: -len("```")]
+    return stripped.strip()
 
 
 def extract_text(payload: object) -> str:
+    if isinstance(payload, dict) and "choices" in payload:
+        try:
+            message = payload["choices"][0]["message"]  # type: ignore[index]
+            content = message["content"]  # type: ignore[index]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise AIInvalidResponse from exc
+        if not isinstance(content, str) or not content.strip():
+            raise AIInvalidResponse
+        return content
+
     try:
         candidates = payload["candidates"]  # type: ignore[index]
         parts = candidates[0]["content"]["parts"]  # type: ignore[index]
@@ -185,7 +244,7 @@ def extract_text(payload: object) -> str:
 
 def _parse_suggestion(text: str) -> _GeminiSuggestion:
     try:
-        data = json.loads(text)
+        data = json.loads(strip_code_fences(text))
     except (TypeError, ValueError) as exc:
         raise AIInvalidResponse from exc
 
@@ -195,49 +254,55 @@ def _parse_suggestion(text: str) -> _GeminiSuggestion:
         raise AIInvalidResponse from exc
 
 
-def categorize_lead(lead: Lead) -> CategorizationResult:
-    if not settings.gemini_enabled:
-        raise AICategorizationDisabled
-    api_key = (settings.gemini_api_key or "").strip()
-    model_name = settings.gemini_model.strip()
-    if not api_key or not model_name:
+def _require_ai_config() -> None:
+    if not (settings.ai_api_key or "").strip() or not settings.ai_model.strip():
         raise AICategorizationDisabled
 
-    url = (
-        f"{settings.gemini_api_base_url.rstrip('/')}"
-        f"/models/{model_name}:generateContent"
+
+def categorize_lead(lead: Lead) -> CategorizationResult:
+    if not settings.ai_is_enabled:
+        raise AICategorizationDisabled
+    _require_ai_config()
+    model_name = settings.ai_model.strip()
+
+    content = build_prompt_content(lead)
+    url, headers, body = build_request(
+        content,
+        SYSTEM_INSTRUCTION,
+        _response_schema(),
+        0.1,
     )
     try:
         response = httpx.post(
             url,
-            json=_build_request_body(lead),
-            headers={"x-goog-api-key": api_key},
-            timeout=settings.gemini_timeout_seconds,
+            json=body,
+            headers=headers,
+            timeout=settings.ai_timeout_seconds,
         )
         response.raise_for_status()
     except httpx.HTTPStatusError as exc:
         logger.warning(
-            "gemini_categorization_unavailable status=%s",
+            "ai_categorization_unavailable status=%s",
             exc.response.status_code,
         )
         raise AICategorizationUnavailable from None
     except httpx.HTTPError:
-        logger.warning("gemini_categorization_unavailable")
+        logger.warning("ai_categorization_unavailable")
         raise AICategorizationUnavailable from None
     except Exception:  # noqa: BLE001 - provider failures must stay safe
-        logger.warning("gemini_categorization_unavailable")
+        logger.warning("ai_categorization_unavailable")
         raise AICategorizationUnavailable from None
 
     try:
         payload = response.json()
     except (TypeError, ValueError):
-        logger.warning("gemini_categorization_invalid_response")
+        logger.warning("ai_categorization_invalid_response")
         raise AIInvalidResponse from None
 
     try:
         suggestion = _parse_suggestion(extract_text(payload))
     except AIInvalidResponse:
-        logger.warning("gemini_categorization_invalid_response")
+        logger.warning("ai_categorization_invalid_response")
         raise
 
     return CategorizationResult(

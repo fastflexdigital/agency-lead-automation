@@ -24,7 +24,7 @@ def acquire_generation_lease(
     now = utcnow()
     lease_seconds = max(
         settings.gemini_generation_lock_seconds,
-        int(settings.gemini_timeout_seconds) + 5,
+        int(settings.ai_timeout_seconds) + 5,
     )
     expires_at = now + timedelta(seconds=lease_seconds)
 

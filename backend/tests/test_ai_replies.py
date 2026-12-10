@@ -16,6 +16,7 @@ from app.services import ai_reply
 from app.services.outbox import utcnow
 
 GEMINI_URL = "https://gemini.test/v1beta/models/test-model:generateContent"
+OPENAI_URL = "https://openai.test/v1/chat/completions"
 API_KEY = "test-secret-key"
 
 
@@ -45,9 +46,35 @@ class FakeResponse:
 
 def _enable_gemini(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "gemini_enabled", True)
+    monkeypatch.setattr(settings, "ai_provider", "gemini")
     monkeypatch.setattr(settings, "gemini_api_key", API_KEY)
     monkeypatch.setattr(settings, "gemini_model", "test-model")
     monkeypatch.setattr(settings, "gemini_timeout_seconds", 5.0)
+
+
+def _enable_openai(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "gemini_enabled", True)
+    monkeypatch.setattr(settings, "ai_provider", "openai")
+    monkeypatch.setattr(settings, "openai_api_key", API_KEY)
+    monkeypatch.setattr(settings, "openai_model", "minimaxai/minimax-m3.1-flash")
+    monkeypatch.setattr(
+        settings, "openai_api_base_url", "https://openai.test/v1"
+    )
+
+
+def _openai_payload(
+    reply: str = "Thanks for reaching out. Would you be open to a short call?",
+) -> dict:
+    return {
+        "choices": [
+            {
+                "message": {
+                    "role": "assistant",
+                    "content": json.dumps({"reply": reply}),
+                }
+            }
+        ]
+    }
 
 
 def _gemini_payload(
@@ -203,6 +230,31 @@ def test_generate_reply_disabled_by_default(
 
     assert response.status_code == 503
     assert db_session.execute(select(LeadAIReplySuggestion)).scalars().all() == []
+
+
+def test_generate_reply_uses_openai_provider(
+    client: TestClient,
+    db_session: Session,
+    auth_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _enable_openai(monkeypatch)
+    calls = _record_post(monkeypatch, FakeResponse(payload=_openai_payload()))
+    lead = _create_lead(db_session)
+
+    response = client.post(
+        f"/api/leads/{lead.id}/ai-reply-suggestions",
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["model_name"] == "minimaxai/minimax-m3.1-flash"
+    assert len(calls) == 1
+    assert calls[0]["url"] == OPENAI_URL
+    assert calls[0]["headers"]["Authorization"] == f"Bearer {API_KEY}"
+    assert calls[0]["json"]["response_format"] == {"type": "json_object"}
+    assert calls[0]["json"]["messages"][0]["role"] == "system"
 
 
 def test_generate_reply_provider_error_is_safe(

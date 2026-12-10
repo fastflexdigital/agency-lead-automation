@@ -5,6 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_JWT_SECRET_KEY = "dev-only-change-me-please-use-a-real-secret"
 ALLOWED_ENVIRONMENTS = {"development", "test", "staging", "production"}
+ALLOWED_AI_PROVIDERS = {"gemini", "openai"}
 
 
 class Settings(BaseSettings):
@@ -48,7 +49,9 @@ class Settings(BaseSettings):
     delivery_processing_timeout_seconds: int = 300
     auto_follow_up_delay_hours: int = 0
 
+    ai_enabled: bool = False
     gemini_enabled: bool = False
+    ai_provider: str = "gemini"
     gemini_api_key: Optional[str] = None
     gemini_model: str = "gemini-2.5-flash"
     gemini_api_base_url: str = (
@@ -57,6 +60,22 @@ class Settings(BaseSettings):
     gemini_timeout_seconds: float = 15.0
     gemini_max_output_tokens: int = 256
     gemini_generation_lock_seconds: int = 30
+
+    openai_api_key: Optional[str] = None
+    openai_model: str = "minimaxai/minimax-m3.1-flash"
+    openai_api_base_url: str = "https://integrate.api.nvidia.com/v1"
+    openai_timeout_seconds: float = 30.0
+    openai_max_output_tokens: int = 256
+    openai_json_mode: bool = True
+
+    @field_validator("ai_provider")
+    @classmethod
+    def normalize_ai_provider(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in ALLOWED_AI_PROVIDERS:
+            allowed = ", ".join(sorted(ALLOWED_AI_PROVIDERS))
+            raise ValueError(f"AI_PROVIDER must be one of: {allowed}")
+        return normalized
 
     @field_validator("environment")
     @classmethod
@@ -81,10 +100,17 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_deployment_settings(self) -> "Settings":
-        if self.gemini_enabled and not (self.gemini_api_key or "").strip():
-            raise ValueError(
-                "GEMINI_API_KEY is required when GEMINI_ENABLED=true"
-            )
+        if self.ai_enabled or self.gemini_enabled:
+            if self.ai_provider == "openai":
+                if not (self.openai_api_key or "").strip():
+                    raise ValueError(
+                        "OPENAI_API_KEY is required when AI_PROVIDER=openai "
+                        "and AI is enabled"
+                    )
+            elif not (self.gemini_api_key or "").strip():
+                raise ValueError(
+                    "GEMINI_API_KEY is required when GEMINI_ENABLED=true"
+                )
 
         if self.environment == "production":
             if not self.database_url:
@@ -119,6 +145,34 @@ class Settings(BaseSettings):
             for origin in self.cors_origins.split(",")
             if origin.strip()
         ]
+
+    @property
+    def ai_is_enabled(self) -> bool:
+        return self.ai_enabled or self.gemini_enabled
+
+    @property
+    def ai_api_key(self) -> Optional[str]:
+        if self.ai_provider == "openai":
+            return self.openai_api_key
+        return self.gemini_api_key
+
+    @property
+    def ai_model(self) -> str:
+        if self.ai_provider == "openai":
+            return self.openai_model
+        return self.gemini_model
+
+    @property
+    def ai_timeout_seconds(self) -> float:
+        if self.ai_provider == "openai":
+            return self.openai_timeout_seconds
+        return self.gemini_timeout_seconds
+
+    @property
+    def ai_max_output_tokens(self) -> int:
+        if self.ai_provider == "openai":
+            return self.openai_max_output_tokens
+        return self.gemini_max_output_tokens
 
 
 settings = Settings()
