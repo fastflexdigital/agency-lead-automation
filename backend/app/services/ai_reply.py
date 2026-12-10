@@ -98,11 +98,11 @@ def generate_reply(lead: Lead) -> ReplyDraft:
             exc.response.status_code,
         )
         raise AIReplyUnavailable from None
-    except httpx.HTTPError:
-        logger.warning("ai_reply_unavailable")
+    except httpx.HTTPError as exc:
+        logger.warning("ai_reply_unavailable error=%s", type(exc).__name__)
         raise AIReplyUnavailable from None
-    except Exception:  # noqa: BLE001 - provider failures must stay safe
-        logger.warning("ai_reply_unavailable")
+    except Exception as exc:  # noqa: BLE001 - provider failures must stay safe
+        logger.warning("ai_reply_unavailable error=%s", type(exc).__name__)
         raise AIReplyUnavailable from None
 
     try:

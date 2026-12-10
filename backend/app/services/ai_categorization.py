@@ -286,11 +286,15 @@ def categorize_lead(lead: Lead) -> CategorizationResult:
             exc.response.status_code,
         )
         raise AICategorizationUnavailable from None
-    except httpx.HTTPError:
-        logger.warning("ai_categorization_unavailable")
+    except httpx.HTTPError as exc:
+        logger.warning(
+            "ai_categorization_unavailable error=%s", type(exc).__name__
+        )
         raise AICategorizationUnavailable from None
-    except Exception:  # noqa: BLE001 - provider failures must stay safe
-        logger.warning("ai_categorization_unavailable")
+    except Exception as exc:  # noqa: BLE001 - provider failures must stay safe
+        logger.warning(
+            "ai_categorization_unavailable error=%s", type(exc).__name__
+        )
         raise AICategorizationUnavailable from None
 
     try:
