@@ -64,7 +64,7 @@ class Settings(BaseSettings):
     openai_api_key: Optional[str] = None
     openai_model: str = "minimaxai/minimax-m3.1-flash"
     openai_api_base_url: str = "https://integrate.api.nvidia.com/v1"
-    openai_timeout_seconds: float = 30.0
+    openai_timeout_seconds: float = 120.0
     openai_max_output_tokens: int = 256
     openai_json_mode: bool = True
 
