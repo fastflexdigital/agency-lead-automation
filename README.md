@@ -4,7 +4,25 @@
 
 FastFlex LeadFlow is a portfolio project exploring how small marketing and digital agencies can centralize incoming enquiries and manage their lead follow-up process.
 
-> **Development status:** MVP in progress. Backend foundation, public capture, authentication, the React dashboard, and notification/follow-up automation (M1–M5) are complete; AI-assisted lead features (M6) are in progress.
+> **Status:** Deployed live on Render (free tier). Public capture, authentication, the React dashboard, notification/follow-up automation (M1–M5), AI-assisted lead features (M6), and the public demo (M7) are complete.
+
+## Live Demo
+
+- **Web app:** https://fastflex-leadflow-web-xzxq.onrender.com
+- **API:** https://fastflex-leadflow-api-xzxq.onrender.com (interactive docs at [/docs](https://fastflex-leadflow-api-xzxq.onrender.com/docs))
+- **Repository:** https://github.com/fastflexdigital/agency-lead-automation
+
+The demo runs on Render's free tier. Free web services sleep after 15 minutes of inactivity and take about a minute to wake up. The free PostgreSQL instance expires 30 days after creation (with a 14-day upgrade grace period). Seeded admin credentials are supplied through the `SEED_ADMIN_*` environment variables and are not committed to the repository.
+
+## Screenshots
+
+| Login | Dashboard |
+|---|---|
+| ![Login](docs/screenshots/01-login.png) | ![Dashboard](docs/screenshots/02-dashboard.png) |
+
+| Leads | Lead details with AI suggestion and reply |
+|---|---|
+| ![Leads](docs/screenshots/03-leads.png) | ![Lead details](docs/screenshots/05-lead-details-ai.png) |
 
 ## The Problem
 
@@ -130,7 +148,7 @@ npm run test:coverage
 npm run build
 ```
 
-The backend suite must stay at or above 85% coverage. Frontend coverage thresholds are 80% statements/lines/functions and 65% branches. GitHub Actions runs migrations, backend and frontend tests, the frontend build, and Docker image builds.
+The backend suite must stay at or above 85% coverage. Frontend coverage thresholds are 80% statements/lines/functions and 65% branches. GitHub Actions runs migrations, backend and frontend tests, the frontend build, and Docker image builds. Current backend result: **149 tests passing at 88.46% coverage**.
 
 ## Frontend Decisions
 

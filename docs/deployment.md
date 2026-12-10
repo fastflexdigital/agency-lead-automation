@@ -2,6 +2,31 @@
 
 FastFlex LeadFlow can run as three containers: FastAPI, PostgreSQL, and an nginx-served React frontend. The backend applies Alembic migrations on startup and exposes separate liveness and readiness checks.
 
+## Live deployment (Render)
+
+The public demo is deployed from `render.yaml` to Render's free tier in Ohio:
+
+| Resource | URL |
+|---|---|
+| Web app (static site) | https://fastflex-leadflow-web-xzxq.onrender.com |
+| API (Docker web service) | https://fastflex-leadflow-api-xzxq.onrender.com |
+| API docs | https://fastflex-leadflow-api-xzxq.onrender.com/docs |
+
+Environment notes:
+
+- `AI_ENABLED=true`, `AI_PROVIDER=gemini`, and `GEMINI_MODEL=gemini-3.5-flash-lite`. The provider key is supplied at deploy time via `GEMINI_API_KEY` (`sync: false`) and is never committed. The OpenAI-compatible path (`AI_PROVIDER=openai`, e.g. NVIDIA NIM) remains supported but is not used for the public demo because requests timed out from Render's network.
+- `SEED_ADMIN_*` values are supplied at deploy time and are not committed to the repository.
+- Migrations run from the container entrypoint with a retry loop, and the admin user is seeded idempotently on startup.
+
+Known free-tier limitations:
+
+- The web service sleeps after 15 minutes of inactivity and takes about a minute to wake up.
+- The free PostgreSQL database expires 30 days after creation, with a 14-day grace period to upgrade.
+- There is no shell or one-off job access, so migrations and seeding run at startup.
+- External n8n workflows are deferred; the in-app outbox and dispatcher are implemented and events persist until an external webhook is configured.
+
+Live verification: `/api/health` and `/api/ready` return OK, login with the seeded admin works, public lead capture creates leads, the dashboard renders counts, and AI categorization plus suggested replies return Gemini results. Screenshots are in [`docs/screenshots`](screenshots/).
+
 ## Docker Compose quick start
 
 ```powershell
