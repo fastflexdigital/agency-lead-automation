@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     gemini_enabled: bool = False
     ai_provider: str = "gemini"
     gemini_api_key: Optional[str] = None
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     gemini_api_base_url: str = (
         "https://generativelanguage.googleapis.com/v1beta"
     )

@@ -55,7 +55,7 @@ Optional integrations:
 | `AI_PROVIDER` | `gemini` or `openai` (OpenAI-compatible, e.g. NVIDIA NIM). Defaults to `gemini`. |
 | `GEMINI_ENABLED` | Legacy enable flag, equivalent to `AI_ENABLED` for the Gemini provider. |
 | `GEMINI_API_KEY` | Required when `AI_PROVIDER=gemini` and AI is enabled. |
-| `GEMINI_MODEL` | Gemini model name. Defaults to `gemini-2.5-flash`. |
+| `GEMINI_MODEL` | Gemini model name. Defaults to `gemini-3.5-flash-lite`. |
 | `OPENAI_API_KEY` | Required when `AI_PROVIDER=openai` and AI is enabled. |
 | `OPENAI_MODEL` | OpenAI-compatible model name, e.g. `minimaxai/minimax-m3.1-flash`. |
 | `OPENAI_API_BASE_URL` | OpenAI-compatible base URL. Defaults to `https://integrate.api.nvidia.com/v1`. |
