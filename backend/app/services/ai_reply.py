@@ -90,6 +90,7 @@ def generate_reply(lead: Lead) -> ReplyDraft:
             json=body,
             headers=headers,
             timeout=settings.ai_timeout_seconds,
+            trust_env=False,
         )
         response.raise_for_status()
     except httpx.HTTPStatusError as exc:

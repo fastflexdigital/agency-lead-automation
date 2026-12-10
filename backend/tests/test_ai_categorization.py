@@ -112,13 +112,14 @@ def _record_post(
 ) -> list[dict]:
     calls: list[dict] = []
 
-    def fake_post(url, json, headers, timeout):
+    def fake_post(url, json, headers, timeout, **kwargs):
         calls.append(
             {
                 "url": url,
                 "json": json,
                 "headers": headers,
                 "timeout": timeout,
+                "kwargs": kwargs,
             }
         )
         if isinstance(response, Exception):
@@ -170,6 +171,7 @@ def test_categorization_returns_validated_result(
     assert calls[0]["url"] == GEMINI_URL
     assert calls[0]["headers"]["x-goog-api-key"] == API_KEY
     assert calls[0]["timeout"] == 5.0
+    assert calls[0]["kwargs"].get("trust_env") is False
     assert calls[0]["json"]["generationConfig"]["responseMimeType"] == (
         "application/json"
     )

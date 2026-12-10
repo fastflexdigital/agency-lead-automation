@@ -278,6 +278,7 @@ def categorize_lead(lead: Lead) -> CategorizationResult:
             json=body,
             headers=headers,
             timeout=settings.ai_timeout_seconds,
+            trust_env=False,
         )
         response.raise_for_status()
     except httpx.HTTPStatusError as exc:

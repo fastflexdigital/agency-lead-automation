@@ -68,7 +68,7 @@ def _record_post(
 ) -> list[dict]:
     calls: list[dict] = []
 
-    def fake_post(url, json, headers, timeout):
+    def fake_post(url, json, headers, timeout, **kwargs):
         calls.append({"url": url, "json": json, "headers": headers})
         return response
 
