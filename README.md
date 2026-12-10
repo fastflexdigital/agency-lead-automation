@@ -11,6 +11,7 @@ FastFlex LeadFlow is a portfolio project exploring how small marketing and digit
 - **Web app:** https://fastflex-leadflow-web-xzxq.onrender.com
 - **API:** https://fastflex-leadflow-api-xzxq.onrender.com (interactive docs at [/docs](https://fastflex-leadflow-api-xzxq.onrender.com/docs))
 - **Repository:** https://github.com/fastflexdigital/agency-lead-automation
+- **Walkthrough:** [docs/demo.md](docs/demo.md)
 
 The demo runs on Render's free tier. Free web services sleep after 15 minutes of inactivity and take about a minute to wake up. The free PostgreSQL instance expires 30 days after creation (with a 14-day upgrade grace period). Seeded admin credentials are supplied through the `SEED_ADMIN_*` environment variables and are not committed to the repository.
 
